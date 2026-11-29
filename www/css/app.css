@@ -1,27 +1,51 @@
 :root {
   color-scheme: light dark;
-  --bg: #f4f6f9;
+  --bg: #f3f5f8;
   --card: #ffffff;
-  --text: #1c2430;
-  --muted: #5a6577;
-  --border: #e2e8f0;
-  --moon-bg-start: #0f2042;
-  --moon-bg-end: #1d3a6d;
+  --card-soft: #f8fafc;
+  --text: #182230;
+  --muted: #526072;
+  --border: #dde4ee;
+  --accent: #1d4ed8;
+  --accent-soft: #e8f0fe;
+  --good: #116644;
+  --good-bg: #e7f6ee;
+  --warn: #9a3412;
+  --warn-bg: #fff1e6;
+  --bad: #8a2c2c;
+  --bad-bg: #fdecec;
+  --moon-bg-start: #0c1b3a;
+  --moon-bg-end: #1c3a6e;
   --moon-text: #f8fafc;
   --moon-sub: #cbd5e1;
+  --moon-gold: #f7d97e;
+  --tabbar-bg: #ffffff;
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1117;
-    --card: #161b22;
-    --text: #e6edf3;
-    --muted: #9da7b3;
-    --border: #30363d;
-    --moon-bg-start: #0b162c;
-    --moon-bg-end: #162b52;
+    --bg: #0c1118;
+    --card: #151c26;
+    --card-soft: #1b2431;
+    --text: #edf2f7;
+    --muted: #a4b1c2;
+    --border: #2a3545;
+    --accent: #60a5fa;
+    --accent-soft: #172a45;
+    --good: #6ee7b7;
+    --good-bg: #123228;
+    --warn: #fdba74;
+    --warn-bg: #352315;
+    --bad: #fca5a5;
+    --bad-bg: #381b1e;
+    --moon-bg-start: #081226;
+    --moon-bg-end: #152b54;
     --moon-text: #f8fafc;
     --moon-sub: #cbd5e1;
+    --moon-gold: #f7d97e;
+    --tabbar-bg: #121822;
+    --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -29,73 +53,764 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 16px;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
-.container {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
 }
 
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-content {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: max(14px, env(safe-area-inset-top)) 14px calc(84px + env(safe-area-inset-bottom));
+}
+
+.tab-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tab-view[hidden] {
+  display: none;
+}
+
+/* ===== Thẻ đêm trăng ===== */
 .moon-card {
   background: linear-gradient(155deg, var(--moon-bg-start), var(--moon-bg-end));
   color: var(--moon-text);
   border-radius: 20px;
-  padding: 24px 20px;
-  box-shadow: 0 8px 24px rgba(15, 32, 66, 0.22);
+  padding: 18px 18px 16px;
+  box-shadow: 0 8px 24px rgba(12, 27, 58, 0.28);
 }
 
-.solar-date {
-  margin: 0 0 8px;
+.moon-card-compact {
+  padding: 18px;
+}
+
+.moon-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.moon-card-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hero-zone {
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--moon-sub);
+  word-break: break-word;
+}
+
+.hero-solar {
+  margin: 0 0 6px;
   font-size: 0.95rem;
   color: var(--moon-sub);
 }
 
-.lunar-date {
-  margin: 0 0 10px;
-  font-size: 1.75rem;
+.hero-lunar {
+  margin: 0 0 8px;
+  font-size: 1.55rem;
   font-weight: 700;
   line-height: 1.25;
+  color: var(--moon-gold);
 }
 
-.can-chi {
-  margin: 0 0 8px;
-  font-size: 1rem;
+.hero-lunar-sm {
+  margin: 4px 0 6px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--moon-gold);
+}
+
+.hero-canchi {
+  margin: 0;
+  font-size: 0.92rem;
   color: var(--moon-text);
+  line-height: 1.45;
 }
 
-.zone-label {
+.moon-visual-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.moon-svg {
+  width: 68px;
+  height: 68px;
+}
+
+.moon-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.moon-caption {
   margin: 0;
   font-size: 0.875rem;
   color: var(--moon-sub);
+  text-align: center;
+  max-width: 96px;
+  line-height: 1.25;
 }
 
-.info-card {
+.hero-vn-diff {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--moon-gold);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+/* ===== Thanh nút chọn ngày ===== */
+.date-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-chip {
+  flex: 1 1 100px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: var(--shadow);
+}
+
+.btn-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.date-picker-chip {
+  position: relative;
+  overflow: hidden;
+}
+
+.date-picker-chip input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ===== Thẻ nội dung ===== */
+.card {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 16px;
+  box-shadow: var(--shadow);
 }
 
-.info-card h2 {
-  margin: 0 0 8px;
-  font-size: 1.05rem;
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
-.status-text {
+.card-title {
   margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.card-sub {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.muted-text {
+  margin: 8px 0 0;
   font-size: 0.95rem;
   color: var(--muted);
+}
+
+/* ===== Nhãn (Badge) ===== */
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.badge-good {
+  background: var(--good-bg);
+  color: var(--good);
+}
+
+.badge-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.badge-bad {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.badge-info {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ===== Danh sách chi tiết ngày ===== */
+.detail-list {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.detail-row dt {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  flex: 0 1 130px;
+}
+
+.detail-row dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  flex: 1 1 180px;
+  text-align: left;
+  word-break: break-word;
+}
+
+.detail-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* ===== Nút Địa Lý Lạc Việt ===== */
+.external-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.external-box[hidden] {
+  display: none;
+}
+
+.btn-external {
+  width: 100%;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.external-hint {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.external-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ===== 12 giờ trong ngày ===== */
+.hours-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.hour-cell {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--card-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hour-cell.good {
+  border-color: var(--good);
+  background: var(--good-bg);
+}
+
+.hour-cell.current {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.hour-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.hour-chi {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.hour-tag {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.hour-cell.good .hour-tag {
+  color: var(--good);
+}
+
+.hour-cell:not(.good) .hour-tag {
+  color: var(--muted);
+}
+
+.hour-time {
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.hour-than {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ===== Lịch tháng ===== */
+.month-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.month-title-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.btn-icon {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-link {
+  min-height: 48px;
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-link[hidden] {
+  display: none;
+}
+
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cal-weekdays {
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cal-empty {
+  min-height: 48px;
+}
+
+.cal-cell {
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.cal-cell:hover {
+  background: var(--card-soft);
+}
+
+.cal-cell.is-today {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cal-cell.is-selected {
+  background: var(--moon-bg-end);
+  color: var(--moon-text);
+  border-color: var(--moon-bg-end);
+}
+
+.cal-solar {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.cal-cell.is-sunday:not(.is-selected) .cal-solar {
+  color: var(--bad);
+}
+
+.cal-lunar {
+  font-size: 0.875rem;
+  line-height: 1.15;
+  color: var(--muted);
+}
+
+.cal-cell.is-selected .cal-lunar {
+  color: var(--moon-gold);
+}
+
+.cal-cell.is-lunar-special:not(.is-selected) .cal-lunar {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* ===== Danh sách sóc vọng & mùng 1 lệch ===== */
+.simple-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.simple-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card-soft);
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.diff-btn {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card-soft);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diff-btn:hover {
+  border-color: var(--accent);
+}
+
+.diff-sub {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ===== Nơi xem: form điều khiển ===== */
+.mode-group {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode-option {
+  min-height: 48px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.mode-option input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.mode-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mode-option small {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.field-box {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-box[hidden] {
+  display: none;
+}
+
+.field-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field-label-gap {
+  margin-top: 8px;
+}
+
+.field-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  font-size: 0.95rem;
+}
+
+.inline-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inline-field .field-input {
+  flex: 1 1 160px;
+}
+
+.btn-secondary {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.field-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.switch-row {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switch-text small {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.switch-input {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.compare-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card-soft);
+  border: 1px solid var(--border);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* ===== Thanh tab dưới cùng ===== */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--tabbar-bg);
+  border-top: 1px solid var(--border);
+  padding: 4px 6px max(6px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tab-btn {
+  min-width: 48px;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.tab-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.tab-label {
+  font-size: 0.875rem;
+  line-height: 1.15;
 }
