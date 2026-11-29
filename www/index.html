@@ -7,19 +7,213 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <main class="container">
-    <section class="moon-card" aria-label="Ngày âm hôm nay">
-      <p id="solar-date" class="solar-date"></p>
-      <h1 id="lunar-date" class="lunar-date">Đang tính âm lịch...</h1>
-      <p id="can-chi" class="can-chi"></p>
-      <p id="zone-label" class="zone-label"></p>
-    </section>
+  <div class="app-shell">
+    <main class="main-content" id="main-content">
 
-    <section class="info-card">
-      <h2>Kiểm tra Bước 1</h2>
-      <p id="status-text" class="status-text">Đang khởi tạo bộ tính âm lịch...</p>
-    </section>
-  </main>
+      <!-- ==================== TAB 1: LỊCH ==================== -->
+      <section id="view-lich" class="tab-view active" aria-label="Màn hình Lịch">
+        <section class="moon-card" aria-label="Ngày âm đang xem">
+          <div class="moon-card-top">
+            <div class="moon-card-info">
+              <p id="hero-zone" class="hero-zone"></p>
+              <p id="hero-solar" class="hero-solar"></p>
+              <h1 id="hero-lunar" class="hero-lunar">Đang tính âm lịch...</h1>
+              <p id="hero-canchi" class="hero-canchi"></p>
+            </div>
+            <div class="moon-visual-wrap" aria-hidden="true">
+              <div id="hero-moon-svg" class="moon-svg"></div>
+              <p id="hero-moon-text" class="moon-caption"></p>
+            </div>
+          </div>
+          <p id="hero-vn-diff" class="hero-vn-diff" hidden></p>
+        </section>
+
+        <section class="date-controls" aria-label="Chọn ngày xem">
+          <button type="button" id="btn-today" class="btn-chip">Hôm nay</button>
+          <button type="button" id="btn-tomorrow" class="btn-chip">Ngày mai</button>
+          <label class="btn-chip date-picker-chip" for="input-date">
+            <span id="date-picker-label">Chọn ngày</span>
+            <input type="date" id="input-date" aria-label="Chọn ngày dương lịch">
+          </label>
+        </section>
+
+        <section class="card" aria-labelledby="heading-details">
+          <div class="card-head">
+            <h2 id="heading-details" class="card-title">Chi tiết ngày</h2>
+            <div id="detail-badges" class="badge-row"></div>
+          </div>
+          <dl id="detail-list" class="detail-list"></dl>
+
+          <div id="lacviet-wrap" class="external-box" hidden>
+            <button type="button" id="btn-lacviet" class="btn-external">
+              Xem thêm theo Địa Lý Lạc Việt ↗
+            </button>
+            <p id="lacviet-hint" class="external-hint"></p>
+            <p class="external-note">
+              Trang web bên ngoài (cát thần, hung thần, Lạc thư hoa giáp, quẻ theo giờ), không thuộc Âm lịch ứng dụng.
+            </p>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-hours">
+          <div class="card-head">
+            <h2 id="heading-hours" class="card-title">12 giờ trong ngày</h2>
+            <p id="hours-mode-note" class="card-sub"></p>
+          </div>
+          <div id="hours-grid" class="hours-grid"></div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-month">
+          <div class="month-header">
+            <button type="button" id="btn-prev-month" class="btn-icon" aria-label="Tháng trước">‹</button>
+            <div class="month-title-wrap">
+              <h2 id="heading-month" class="card-title"></h2>
+              <button type="button" id="btn-curr-month" class="btn-link" hidden>Về tháng này</button>
+            </div>
+            <button type="button" id="btn-next-month" class="btn-icon" aria-label="Tháng sau">›</button>
+          </div>
+          <div class="cal-weekdays" aria-hidden="true">
+            <span>T2</span>
+            <span>T3</span>
+            <span>T4</span>
+            <span>T5</span>
+            <span>T6</span>
+            <span>T7</span>
+            <span>CN</span>
+          </div>
+          <div id="cal-grid" class="cal-grid" role="grid" aria-label="Lịch tháng"></div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-phases">
+          <h2 id="heading-phases" class="card-title">Giờ sóc vọng hai tháng tới</h2>
+          <ul id="phases-list" class="simple-list"></ul>
+        </section>
+      </section>
+
+      <!-- ==================== TAB 2: LỜI HAY (CHỜ BƯỚC 3) ==================== -->
+      <section id="view-loihay" class="tab-view" aria-label="Màn hình Lời hay" hidden>
+        <section class="card">
+          <h2 class="card-title">Lời hay</h2>
+          <p class="muted-text">
+            Kho câu nói, nhập file Word/TXT, sao lưu và màn hình Lời chào sẽ được thêm ở Bước 3.
+          </p>
+        </section>
+      </section>
+
+      <!-- ==================== TAB 3: NƠI XEM ==================== -->
+      <section id="view-noixem" class="tab-view" aria-label="Màn hình Nơi xem" hidden>
+        <section class="moon-card moon-card-compact" aria-label="Múi giờ đang dùng">
+          <p class="hero-zone">Nơi đang xem lịch</p>
+          <h1 id="place-summary-title" class="hero-lunar-sm"></h1>
+          <p id="place-summary-meta" class="hero-canchi"></p>
+        </section>
+
+        <section class="card" aria-labelledby="heading-zone-select">
+          <h2 id="heading-zone-select" class="card-title">Chọn múi giờ</h2>
+
+          <div class="mode-group" role="radiogroup" aria-label="Cách chọn múi giờ">
+            <label class="mode-option">
+              <input type="radio" name="zone-mode" value="auto">
+              <span>
+                <strong>Theo điện thoại (mặc định)</strong>
+                <small id="device-zone-desc"></small>
+              </span>
+            </label>
+
+            <label class="mode-option">
+              <input type="radio" name="zone-mode" value="preset">
+              <span>
+                <strong>26 thành phố có sẵn</strong>
+                <small>Chọn nhanh thành phố và tự lấy sẵn kinh độ</small>
+              </span>
+            </label>
+
+            <label class="mode-option">
+              <input type="radio" name="zone-mode" value="iana">
+              <span>
+                <strong>Mọi múi giờ IANA</strong>
+                <small>Chọn bất kỳ múi giờ nào trên thế giới</small>
+              </span>
+            </label>
+          </div>
+
+          <div id="preset-picker-box" class="field-box" hidden>
+            <label class="field-label" for="select-preset">Thành phố</label>
+            <select id="select-preset" class="field-input"></select>
+          </div>
+
+          <div id="iana-picker-box" class="field-box" hidden>
+            <label class="field-label" for="input-iana-search">Tìm múi giờ IANA</label>
+            <input type="search" id="input-iana-search" class="field-input" placeholder="Ví dụ: Montreal, Paris, Tokyo, Los_Angeles...">
+            <label class="field-label field-label-gap" for="select-iana">Danh sách múi giờ</label>
+            <select id="select-iana" class="field-input"></select>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-solar-time">
+          <h2 id="heading-solar-time" class="card-title">Kinh độ và giờ Mặt Trời thật</h2>
+
+          <div class="field-box">
+            <label class="field-label" for="input-lon">Kinh độ (độ, −180 đến 180; Đông dương, Tây âm)</label>
+            <div class="inline-field">
+              <input type="number" id="input-lon" class="field-input" step="0.01" min="-180" max="180" inputmode="decimal">
+              <button type="button" id="btn-lon-auto" class="btn-secondary">Tự động</button>
+            </div>
+            <p id="lon-effective-note" class="field-note"></p>
+          </div>
+
+          <label class="switch-row" for="toggle-solar">
+            <span class="switch-text">
+              <strong>Dùng giờ Mặt Trời thật</strong>
+              <small>Mặc định tắt (tính theo giờ đồng hồ như lịch Việt Nam). Bật để dời 12 giờ theo kinh độ nơi đang xem.</small>
+            </span>
+            <input type="checkbox" id="toggle-solar" class="switch-input">
+          </label>
+        </section>
+
+        <section class="card" aria-labelledby="heading-compare-vn">
+          <h2 id="heading-compare-vn" class="card-title">So sánh ngày âm với Việt Nam</h2>
+          <div id="vn-compare-box" class="compare-box"></div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-diffs">
+          <h2 id="heading-diffs" class="card-title">Các mùng 1 sắp tới bị lệch</h2>
+          <p class="card-sub">Bấm vào một dòng để mở ngày đó trên màn Lịch.</p>
+          <ul id="diffs-list" class="simple-list"></ul>
+        </section>
+      </section>
+
+      <!-- ==================== TAB 4: CÀI ĐẶT (CHỜ BƯỚC 6) ==================== -->
+      <section id="view-caidat" class="tab-view" aria-label="Màn hình Cài đặt" hidden>
+        <section class="card">
+          <h2 class="card-title">Cài đặt</h2>
+          <p class="muted-text">
+            Cài đặt thông báo, thời tiết, giao diện sáng/tối và chính sách quyền riêng tư sẽ được hoàn thiện ở các bước tiếp theo.
+          </p>
+        </section>
+      </section>
+
+    </main>
+
+    <nav class="tabbar" aria-label="Điều hướng chính">
+      <button type="button" class="tab-btn active" data-tab="lich" aria-current="page">
+        <span class="tab-icon" aria-hidden="true">📅</span>
+        <span class="tab-label">Lịch</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="loihay">
+        <span class="tab-icon" aria-hidden="true">❝</span>
+        <span class="tab-label">Lời hay</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="noixem">
+        <span class="tab-icon" aria-hidden="true">🌐</span>
+        <span class="tab-label">Nơi xem</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="caidat">
+        <span class="tab-icon" aria-hidden="true">⚙</span>
+        <span class="tab-label">Cài đặt</span>
+      </button>
+    </nav>
+  </div>
 
   <script src="js/lunar-core.js"></script>
   <script src="js/app.js"></script>
