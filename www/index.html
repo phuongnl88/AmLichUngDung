@@ -10,6 +10,40 @@
   <div class="app-shell">
     <main class="main-content" id="main-content">
 
+      <!-- ==================== MÀN HÌNH LỜI CHÀO ==================== -->
+      <section id="view-loichao" class="tab-view" aria-label="Màn hình Lời chào" hidden>
+        <section class="moon-card greeting-hero">
+          <div class="moon-card-top">
+            <div class="moon-card-info">
+              <p id="greet-heading" class="greet-heading"></p>
+              <p id="greet-solar" class="hero-solar"></p>
+              <h1 id="greet-lunar" class="greet-lunar"></h1>
+              <p id="greet-canchi" class="hero-canchi"></p>
+            </div>
+            <div class="moon-visual-wrap" aria-hidden="true">
+              <div id="greet-moon-svg" class="moon-svg"></div>
+              <p id="greet-moon-text" class="moon-caption"></p>
+            </div>
+          </div>
+          <p id="greet-weather" class="greet-weather" hidden></p>
+        </section>
+
+        <section class="card quote-hero-card" aria-label="Câu nói hôm nay">
+          <p id="greet-notice" class="notice-banner" hidden></p>
+          <blockquote id="greet-quote-text" class="quote-hero-text"></blockquote>
+          <p id="greet-quote-author" class="quote-hero-author" hidden></p>
+
+          <div class="action-row">
+            <button type="button" id="btn-greet-next" class="btn-secondary">Câu khác</button>
+            <button type="button" id="btn-greet-share" class="btn-primary">Chia sẻ</button>
+          </div>
+        </section>
+
+        <button type="button" id="btn-greet-to-lich" class="btn-outline-full">
+          Xem lịch hôm nay →
+        </button>
+      </section>
+
       <!-- ==================== TAB 1: LỊCH ==================== -->
       <section id="view-lich" class="tab-view active" aria-label="Màn hình Lịch">
         <section class="moon-card" aria-label="Ngày âm đang xem">
@@ -90,13 +124,115 @@
         </section>
       </section>
 
-      <!-- ==================== TAB 2: LỜI HAY (CHỜ BƯỚC 3) ==================== -->
+      <!-- ==================== TAB 2: LỜI HAY ==================== -->
       <section id="view-loihay" class="tab-view" aria-label="Màn hình Lời hay" hidden>
-        <section class="card">
-          <h2 class="card-title">Lời hay</h2>
-          <p class="muted-text">
-            Kho câu nói, nhập file Word/TXT, sao lưu và màn hình Lời chào sẽ được thêm ở Bước 3.
+        <section class="moon-card moon-card-compact">
+          <p class="hero-zone">Kho lời hay mỗi ngày</p>
+          <p id="quote-stats" class="hero-canchi"></p>
+          <div class="hero-action-top">
+            <button type="button" id="btn-open-greeting" class="btn-hero-light">
+              Mở màn hình Lời chào hôm nay
+            </button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-only-mine">
+          <h2 id="heading-only-mine" class="card-title">Nguồn câu cho lời chào</h2>
+          <label class="switch-row switch-row-top" for="toggle-only-mine">
+            <span class="switch-text">
+              <strong>Chỉ lấy câu của tôi cho lời chào</strong>
+              <small>Chỉ chọn từ các câu bạn tự thêm hoặc nhập từ file.</small>
+            </span>
+            <input type="checkbox" id="toggle-only-mine" class="switch-input">
+          </label>
+          <p id="only-mine-notice" class="notice-banner" hidden></p>
+        </section>
+
+        <section class="card" aria-labelledby="heading-add-quote">
+          <h2 id="heading-add-quote" class="card-title">Thêm câu bằng tay</h2>
+          <form id="form-add-quote" class="stack-form">
+            <div class="field-box">
+              <label class="field-label" for="input-quote-text">Nội dung câu nói</label>
+              <textarea id="input-quote-text" class="field-input field-textarea" rows="3" placeholder="Nhập câu nói hoặc đoạn trích..." required></textarea>
+            </div>
+            <div class="field-box">
+              <label class="field-label" for="input-quote-author">Tác giả / nguồn (không bắt buộc)</label>
+              <input type="text" id="input-quote-author" class="field-input" placeholder="Ví dụ: Ca dao, HT. Thích Thanh Từ...">
+            </div>
+            <button type="submit" class="btn-primary">Lưu vào kho của tôi</button>
+            <p id="add-quote-msg" class="field-note" hidden></p>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="heading-import-file">
+          <h2 id="heading-import-file" class="card-title">Nhập từ file (.docx, .txt)</h2>
+          <p class="card-sub">
+            Các câu cách nhau một dòng trống; dòng cuối bắt đầu bằng dấu gạch ngang (—, –, -) tự tách làm tác giả.
           </p>
+
+          <div class="field-box">
+            <label class="btn-secondary file-btn" for="input-import-file">
+              Chọn file .docx hoặc .txt
+              <input type="file" id="input-import-file" accept=".docx,.txt,.doc,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+            </label>
+          </div>
+          <p id="import-msg" class="notice-banner" hidden></p>
+
+          <div id="import-preview" class="import-preview" hidden>
+            <p id="import-summary" class="import-summary"></p>
+            <div class="field-box">
+              <label class="field-label" for="input-import-source">Nguồn chung cho cả file (áp cho đoạn không có tác giả)</label>
+              <input type="text" id="input-import-source" class="field-input">
+            </div>
+            <p class="field-label field-label-gap">Xem trước 3 câu đầu:</p>
+            <div id="import-sample-list" class="sample-list"></div>
+            <div class="action-row">
+              <button type="button" id="btn-import-cancel" class="btn-secondary">Hủy</button>
+              <button type="button" id="btn-import-confirm" class="btn-primary">Nhập 0 câu</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="sources-card" class="card" aria-labelledby="heading-sources" hidden>
+          <h2 id="heading-sources" class="card-title">Các file đã nhập</h2>
+          <p class="card-sub">Bấm hai lần để xóa cả nhóm câu từ một file.</p>
+          <ul id="sources-list" class="simple-list"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="heading-backup">
+          <h2 id="heading-backup" class="card-title">Sao lưu và khôi phục</h2>
+          <p class="card-sub">
+            File sao lưu dùng chung giữa điện thoại và máy tính. Khôi phục sẽ gộp vào kho hiện có và bỏ câu trùng.
+          </p>
+          <div class="action-row action-row-top">
+            <button type="button" id="btn-backup" class="btn-secondary">Sao lưu</button>
+            <label class="btn-secondary file-btn" for="input-restore-file">
+              Khôi phục
+              <input type="file" id="input-restore-file" accept=".json,application/json">
+            </label>
+          </div>
+          <p id="backup-msg" class="notice-banner" hidden></p>
+        </section>
+
+        <section class="card" aria-labelledby="heading-quote-list">
+          <div class="card-head">
+            <h2 id="heading-quote-list" class="card-title">Danh sách câu trong kho</h2>
+            <p id="quote-count-label" class="card-sub"></p>
+          </div>
+
+          <div class="field-box field-box-tight">
+            <input type="search" id="input-quote-search" class="field-input" placeholder="Tìm theo chữ hoặc tác giả (không cần gõ dấu)...">
+          </div>
+
+          <div class="filter-row" role="tablist" aria-label="Lọc câu nói">
+            <button type="button" class="filter-btn active" data-filter="all">Tất cả</button>
+            <button type="button" class="filter-btn" data-filter="mine">Của tôi</button>
+            <button type="button" class="filter-btn" data-filter="builtin">Có sẵn</button>
+            <button type="button" class="filter-btn" data-filter="hidden">Đã ẩn</button>
+          </div>
+
+          <div id="quotes-list" class="quotes-list"></div>
+          <button type="button" id="btn-quotes-more" class="btn-secondary btn-full" hidden>Xem thêm</button>
         </section>
       </section>
 
@@ -195,6 +331,8 @@
 
     </main>
 
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
     <nav class="tabbar" aria-label="Điều hướng chính">
       <button type="button" class="tab-btn active" data-tab="lich" aria-current="page">
         <span class="tab-icon" aria-hidden="true">📅</span>
@@ -216,6 +354,9 @@
   </div>
 
   <script src="js/lunar-core.js"></script>
+  <script src="js/jszip.min.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/import.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
