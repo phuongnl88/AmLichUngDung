@@ -8,6 +8,26 @@
 </head>
 <body>
   <div class="app-shell">
+    <!-- ==================== MÀN GIỚI THIỆU & XIN QUYỀN LẦN ĐẦU ==================== -->
+    <div id="onboarding-overlay" class="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" hidden>
+      <div class="onboarding-card">
+        <div class="onboarding-moon" aria-hidden="true">🌙</div>
+        <h1 id="onboarding-title" class="onboarding-title">Âm lịch ứng dụng</h1>
+        <p class="onboarding-lead">
+          Xem âm lịch chuẩn theo múi giờ nơi bạn đang đứng và đọc một câu hay mỗi sáng.
+        </p>
+        <ul class="onboarding-list">
+          <li><strong>Lời chào buổi sáng:</strong> nằm chờ sẵn trên màn hình khóa lúc 4:30, không chuông, không rung.</li>
+          <li><strong>Nhắc ngày rằm, mùng 1:</strong> nhắc trước 2 ngày và 1 ngày lúc 20:00 để kịp sắp xếp việc.</li>
+          <li><strong>Riêng tư tuyệt đối:</strong> không tài khoản, mọi dữ liệu chỉ nằm trên máy; bạn đổi hoặc tắt thông báo bất cứ lúc nào.</li>
+        </ul>
+        <div class="onboarding-actions">
+          <button type="button" id="btn-onboard-allow" class="btn-primary">Cho phép thông báo</button>
+          <button type="button" id="btn-onboard-skip" class="btn-secondary">Để sau</button>
+        </div>
+      </div>
+    </div>
+
     <main class="main-content" id="main-content">
 
       <!-- ==================== MÀN HÌNH LỜI CHÀO ==================== -->
@@ -46,6 +66,8 @@
 
       <!-- ==================== TAB 1: LỊCH ==================== -->
       <section id="view-lich" class="tab-view active" aria-label="Màn hình Lịch">
+        <div id="web-remind-banner" class="remind-strip" role="status" hidden></div>
+
         <section class="moon-card" aria-label="Ngày âm đang xem">
           <div class="moon-card-top">
             <div class="moon-card-info">
@@ -319,12 +341,88 @@
         </section>
       </section>
 
-      <!-- ==================== TAB 4: CÀI ĐẶT (CHỜ BƯỚC 6) ==================== -->
+      <!-- ==================== TAB 4: CÀI ĐẶT ==================== -->
       <section id="view-caidat" class="tab-view" aria-label="Màn hình Cài đặt" hidden>
-        <section class="card">
-          <h2 class="card-title">Cài đặt</h2>
+        <section id="notify-perm-card" class="card" hidden>
+          <h2 class="card-title">Quyền thông báo đang tắt</h2>
           <p class="muted-text">
-            Cài đặt thông báo, thời tiết, giao diện sáng/tối và chính sách quyền riêng tư sẽ được hoàn thiện ở các bước tiếp theo.
+            Bạn đã từ chối quyền thông báo. App vẫn dùng bình thường, nhưng sẽ không gửi lời chào sáng hoặc nhắc ngày rằm cho đến khi bật lại.
+          </p>
+          <div class="action-row action-row-top">
+            <button type="button" id="btn-open-notify-settings" class="btn-primary">
+              Bật quyền thông báo
+            </button>
+          </div>
+          <p id="notify-perm-guide" class="field-note field-label-gap" hidden>
+            Nếu hộp thoại không hiện, hãy mở Cài đặt điện thoại → Ứng dụng → Âm lịch ứng dụng → Thông báo để bật.
+          </p>
+        </section>
+
+        <section id="notify-web-note" class="card" hidden>
+          <h2 class="card-title">Thông báo trên máy tính</h2>
+          <p class="muted-text">
+            Trình duyệt không hẹn giờ thông báo khi app đã đóng. Lần đầu mở app trong ngày sẽ hiện màn Lời chào; lời nhắc mùng 1, rằm và ngày chay sẽ hiện thành dải báo trên đầu màn Lịch.
+          </p>
+        </section>
+
+        <section class="card" aria-labelledby="heading-set-morning">
+          <h2 id="heading-set-morning" class="card-title">Lời chào buổi sáng</h2>
+          <label class="switch-row switch-row-top" for="toggle-morning-on">
+            <span class="switch-text">
+              <strong>Bật lời chào buổi sáng</strong>
+              <small>Không chuông, không rung, nằm chờ sẵn trên màn hình khóa (hẹn trước 14 ngày).</small>
+            </span>
+            <input type="checkbox" id="toggle-morning-on" class="switch-input">
+          </label>
+          <div class="field-box">
+            <label class="field-label" for="input-morning-time">Giờ đăng lời chào</label>
+            <input type="time" id="input-morning-time" class="field-input">
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-set-remind">
+          <h2 id="heading-set-remind" class="card-title">Nhắc trước mùng 1, rằm và ngày chay</h2>
+          <p class="card-sub">
+            Nhắc trước 2 ngày và trước 1 ngày theo múi giờ đang xem (tự gộp nếu hai ngày liền nhau).
+          </p>
+
+          <div class="field-box">
+            <label class="field-label" for="input-remind-time">Giờ nhắc</label>
+            <input type="time" id="input-remind-time" class="field-input">
+          </div>
+
+          <label class="switch-row" for="toggle-remind-mung1">
+            <span class="switch-text">
+              <strong>Nhắc trước Mùng 1</strong>
+              <small>Mặc định bật.</small>
+            </span>
+            <input type="checkbox" id="toggle-remind-mung1" class="switch-input">
+          </label>
+
+          <label class="switch-row" for="toggle-remind-ram">
+            <span class="switch-text">
+              <strong>Nhắc trước ngày Rằm (15 âm lịch)</strong>
+              <small>Mặc định bật.</small>
+            </span>
+            <input type="checkbox" id="toggle-remind-ram" class="switch-input">
+          </label>
+
+          <div class="field-box">
+            <label class="field-label" for="select-remind-chay">Nhắc ngày chay</label>
+            <select id="select-remind-chay" class="field-input">
+              <option value="off">Tắt (mặc định)</option>
+              <option value="luc">Lục trai (6 ngày mỗi tháng)</option>
+              <option value="thap">Thập trai (10 ngày mỗi tháng)</option>
+            </select>
+          </div>
+
+          <p id="notify-schedule-status" class="field-note field-label-gap" hidden></p>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Thời tiết, giao diện và thông tin</h2>
+          <p class="muted-text">
+            Mục thời tiết sẽ hoàn thiện ở Bước 5; chọn giao diện sáng/tối, chính sách quyền riêng tư và số phiên bản sẽ hoàn thiện ở Bước 6.
           </p>
         </section>
       </section>
@@ -357,6 +455,7 @@
   <script src="js/jszip.min.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/import.js"></script>
+  <script src="js/notify.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
