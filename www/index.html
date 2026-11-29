@@ -44,7 +44,6 @@
               <p id="greet-moon-text" class="moon-caption"></p>
             </div>
           </div>
-          <p id="greet-weather" class="greet-weather" hidden></p>
         </section>
 
         <section class="card quote-hero-card" aria-label="Câu nói hôm nay">
@@ -90,34 +89,6 @@
             <span id="date-picker-label">Chọn ngày</span>
             <input type="date" id="input-date" aria-label="Chọn ngày dương lịch">
           </label>
-        </section>
-
-        <!-- Thẻ Thời tiết (ẩn khi tắt thời tiết hoặc mất mạng không có bản lưu) -->
-        <section id="weather-card" class="card weather-card" aria-labelledby="weather-place-title" hidden>
-          <div class="card-head">
-            <h2 id="weather-place-title" class="card-title">Thời tiết</h2>
-            <span id="weather-updated" class="card-sub"></span>
-          </div>
-          <div class="weather-now">
-            <div class="weather-now-main">
-              <span id="weather-icon" class="weather-icon" aria-hidden="true"></span>
-              <span id="weather-temp" class="weather-temp"></span>
-            </div>
-            <div class="weather-now-meta">
-              <p id="weather-desc" class="weather-desc"></p>
-              <p id="weather-today-hl" class="weather-sub"></p>
-            </div>
-          </div>
-          <div id="weather-forecast" class="weather-forecast" aria-label="Dự báo 3 ngày tới"></div>
-          <p class="weather-attr">Dữ liệu thời tiết: Open-Meteo.com</p>
-        </section>
-
-        <!-- Gợi ý chọn thành phố khi múi giờ không có trong 26 thành phố có sẵn -->
-        <section id="weather-prompt-card" class="card" hidden>
-          <p id="weather-prompt-text" class="muted-text"></p>
-          <button type="button" id="btn-weather-pick-city" class="btn-secondary btn-full">
-            Chọn thành phố thời tiết
-          </button>
         </section>
 
         <section class="card" aria-labelledby="heading-details">
@@ -446,34 +417,6 @@
           <p id="notify-schedule-status" class="field-note field-label-gap" hidden></p>
         </section>
 
-        <section class="card" aria-labelledby="heading-set-weather">
-          <h2 id="heading-set-weather" class="card-title">Thời tiết</h2>
-          <label class="switch-row switch-row-top" for="toggle-weather-on">
-            <span class="switch-text">
-              <strong>Bật thời tiết</strong>
-              <small>Tự cập nhật khi có mạng, ẩn khi mất mạng. Tắt thì app không gửi yêu cầu mạng nào.</small>
-            </span>
-            <input type="checkbox" id="toggle-weather-on" class="switch-input">
-          </label>
-
-          <div id="weather-settings-body">
-            <div class="field-box">
-              <label class="field-label" for="select-weather-place">Địa điểm xem thời tiết</label>
-              <select id="select-weather-place" class="field-input"></select>
-            </div>
-
-            <div class="action-row action-row-top">
-              <button type="button" id="btn-weather-gps" class="btn-secondary">Dùng vị trí hiện tại</button>
-              <button type="button" id="btn-weather-refresh" class="btn-secondary">Cập nhật ngay</button>
-            </div>
-
-            <p id="weather-setting-status" class="notice-banner" hidden></p>
-            <p class="field-note field-label-gap">
-              Tọa độ được làm tròn 2 chữ số thập phân (khoảng 1 km) trước khi gửi. Dữ liệu thời tiết: Open-Meteo.com.
-            </p>
-          </div>
-        </section>
-
         <section class="card">
           <h2 class="card-title">Giao diện và thông tin</h2>
           <p class="muted-text">
@@ -511,7 +454,6 @@
   <script src="js/storage.js"></script>
   <script src="js/import.js"></script>
   <script src="js/notify.js"></script>
-  <script src="js/weather.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
