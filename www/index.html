@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="auto">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Âm lịch ứng dụng</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -417,11 +419,42 @@
           <p id="notify-schedule-status" class="field-note field-label-gap" hidden></p>
         </section>
 
-        <section class="card">
-          <h2 class="card-title">Giao diện và thông tin</h2>
-          <p class="muted-text">
-            Chọn giao diện sáng/tối, chính sách quyền riêng tư và số phiên bản sẽ hoàn thiện ở Bước 6.
+        <section class="card" aria-labelledby="heading-set-theme">
+          <h2 id="heading-set-theme" class="card-title">Giao diện</h2>
+          <div class="mode-group" role="radiogroup" aria-label="Chọn giao diện sáng hoặc tối">
+            <label class="mode-option">
+              <input type="radio" name="theme-mode" value="auto">
+              <span>
+                <strong>Theo máy (mặc định)</strong>
+                <small>Tự động đổi sáng hoặc tối theo cài đặt thiết bị</small>
+              </span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="theme-mode" value="light">
+              <span>
+                <strong>Giao diện sáng</strong>
+                <small>Nền sáng, dễ đọc ban ngày</small>
+              </span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="theme-mode" value="dark">
+              <span>
+                <strong>Giao diện tối</strong>
+                <small>Nền tối dịu mắt vào buổi tối</small>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="heading-set-about">
+          <h2 id="heading-set-about" class="card-title">Thông tin ứng dụng</h2>
+          <p class="about-meta">Phiên bản: <strong id="app-version">1.0.0</strong></p>
+          <p class="field-note">
+            Miễn phí, không quảng cáo, không tài khoản. Mọi phép tính âm lịch và kho câu đều chạy và lưu ngay trên thiết bị của bạn.
           </p>
+          <a href="privacy.html" id="link-privacy" class="btn-secondary btn-full link-btn">
+            Chính sách quyền riêng tư
+          </a>
         </section>
       </section>
 
