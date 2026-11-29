@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.phuongnl88.amlichungdung",
+  "appName": "Âm lịch ứng dụng",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
