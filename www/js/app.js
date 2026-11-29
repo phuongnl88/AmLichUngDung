@@ -4,14 +4,13 @@
   var A = window.AmLich;
   var S = window.AmLichStorage;
   var I = window.AmLichImport;
-  var N = window.AmLichNotify;
-  var LACVIET_URL = "[https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php](https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php)";
+  var LACVIET_URL = "https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
-  var ONBOARD_KEY = "amlich_onboarded_v1";
   var PAGE_SIZE = 30;
   var TRUNCATE_LEN = 240;
 
   var state = {
+    booted: false,
     view: "lich",
     zoneMode: "auto",
     presetIdx: 0,
@@ -25,7 +24,6 @@
     viewMonth: 1,
     isOnline: typeof navigator !== "undefined" ? navigator.onLine !== false : true,
     allZones: [],
-
     builtinQuotes: [],
     userData: null,
     quoteShift: 0,
@@ -36,12 +34,54 @@
     pendingImport: null,
     confirmDeleteKey: "",
     confirmDeleteTimer: null,
-    toastTimer: null,
-
-    notifyPerm: "unsupported",
-    notifyScheduledCount: 0,
-    openedFromNotify: false
+    toastTimer: null
   };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function setText(id, text) {
+    var el = byId(id);
+    if (el) el.textContent = text;
+  }
+
+  function on(id, evt, fn) {
+    var el = byId(id);
+    if (el) el.addEventListener(evt, fn);
+  }
+
+  function showBootError(msg) {
+    if (state.booted) return;
+    setText("hero-lunar", "Lỗi khởi động ứng dụng");
+    setText("hero-canchi", String(msg || "Không rõ nguyên nhân"));
+  }
+
+  window.addEventListener("error", function (e) {
+    showBootError(e && e.message ? e.message : "Lỗi JavaScript");
+  });
+
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e && e.reason;
+    showBootError(r && r.message ? r.message : String(r || "Lỗi đọc dữ liệu"));
+  });
+
+  function withTimeout(promise, ms, fallbackVal) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (!done) { done = true; resolve(fallbackVal); }
+      }, ms);
+      Promise.resolve(promise).then(
+        function (val) {
+          if (!done) { done = true; clearTimeout(timer); resolve(val); }
+        },
+        function () {
+          if (!done) { done = true; clearTimeout(timer); resolve(fallbackVal); }
+        }
+      );
+    });
+  }
 
   /* ===================== 1. Tiện ích chung ===================== */
   function esc(str) {
@@ -53,12 +93,9 @@
   }
 
   function normalizeVi(str) {
-    return String(str == null ? "" : str)
-      .replace(/đ/g, "d")
-      .replace(/Đ/g, "D")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
+    var s = String(str == null ? "" : str).replace(/đ/g, "d").replace(/Đ/g, "D");
+    if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return s.toLowerCase();
   }
 
   function isNative() {
@@ -67,7 +104,7 @@
   }
 
   function showToast(msg) {
-    var el = document.getElementById("toast");
+    var el = byId("toast");
     if (!el) return;
     el.textContent = msg;
     el.hidden = false;
@@ -76,7 +113,7 @@
   }
 
   function setBanner(id, msg, kind) {
-    var el = document.getElementById(id);
+    var el = byId(id);
     if (!el) return;
     if (!msg) {
       el.hidden = true;
@@ -153,7 +190,7 @@
     else set.zone = state.ianaZone || "auto";
     set.lon = state.customLon;
     set.solar = state.solar;
-    return S.saveUserData(state.userData);
+    return S ? S.saveUserData(state.userData) : Promise.resolve();
   }
 
   function getActiveZone() {
@@ -209,8 +246,7 @@
   }
 
   function renderMoonSvg(age) {
-    var r = 42, cx = 50, cy = 50;
-    var lit = "";
+    var r = 42, cx = 50, cy = 50, lit = "";
     if (Math.abs(age - 0.5) < 0.015) {
       lit = '<circle cx="50" cy="50" r="42" fill="#f7d97e" />';
     } else if (age >= 0.015 && age <= 0.985) {
@@ -233,7 +269,7 @@
     );
   }
 
-  /* ===================== 3. Kho câu, Thông báo & Lời chào ===================== */
+  /* ===================== 3. Kho câu & Màn hình Lời chào ===================== */
   function getActiveQuotePool() {
     var hiddenSet = new Set(state.userData.hidden);
     var visibleBuiltin = state.builtinQuotes.filter(function (q) {
@@ -267,82 +303,49 @@
     return { quote: q, poolSize: res.pool.length, notice: res.notice };
   }
 
-  function scheduleNotifications() {
-    if (!N || !state.userData) return Promise.resolve();
-    var poolRes = getActiveQuotePool();
-    return N.rescheduleAll({
-      zone: getActiveZone(),
-      userData: state.userData,
-      pool: poolRes.pool
-    }).then(function (out) {
-      if (out) {
-        state.notifyPerm = out.permission;
-        state.notifyScheduledCount = out.scheduled;
-      }
-      renderWebRemindBanner();
-      if (state.view === "caidat") renderCaiDat();
-    });
-  }
-
-  function renderWebRemindBanner() {
-    var el = document.getElementById("web-remind-banner");
-    if (!el || !N || !state.userData) return;
-    if (isNative()) {
-      el.hidden = true;
-      return;
-    }
-    var rem = N.buildReminderForTriggerDay(state.todayJd, getActiveZone(), state.userData.settings.remind);
-    if (rem && rem.lines.length) {
-      el.textContent = "🔔 " + rem.lines.join("\n");
-      el.hidden = false;
-    } else {
-      el.hidden = true;
-    }
-  }
-
   function renderGreeting() {
+    if (!byId("view-loichao")) return;
     var zone = getActiveZone();
     var nowMs = Date.now();
     var nowParts = A.partsIn(zone, nowMs);
     var info = A.dayInfo(state.todayJd, zone);
     var age = A.moonAge(A.msToJd(nowMs));
 
-    document.getElementById("greet-heading").textContent = A.greeting(nowParts.h);
-    document.getElementById("greet-solar").textContent =
-      info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2];
-    document.getElementById("greet-lunar").textContent = A.lunarLabel(info.L, true);
-    document.getElementById("greet-canchi").textContent =
-      "Tháng " + info.monthCanChi + " · Năm " + info.yearCanChi + " (" + info.yearAnimal + ")";
-    document.getElementById("greet-moon-svg").innerHTML = renderMoonSvg(age);
-    document.getElementById("greet-moon-text").textContent = moonPhaseName(age);
+    setText("greet-heading", A.greeting(nowParts.h));
+    setText("greet-solar", info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2]);
+    setText("greet-lunar", A.lunarLabel(info.L, true));
+    setText("greet-canchi", "Tháng " + info.monthCanChi + " · Năm " + info.yearCanChi + " (" + info.yearAnimal + ")");
+    var mSvg = byId("greet-moon-svg");
+    if (mSvg) mSvg.innerHTML = renderMoonSvg(age);
+    setText("greet-moon-text", moonPhaseName(age));
 
     var res = getTodayQuote();
     setBanner("greet-notice", res.notice, "");
 
-    var textEl = document.getElementById("greet-quote-text");
-    var authorEl = document.getElementById("greet-quote-author");
-    var nextBtn = document.getElementById("btn-greet-next");
-    var shareBtn = document.getElementById("btn-greet-share");
+    var textEl = byId("greet-quote-text");
+    var authorEl = byId("greet-quote-author");
+    var nextBtn = byId("btn-greet-next");
+    var shareBtn = byId("btn-greet-share");
+    if (!textEl) return;
 
     if (res.quote) {
       textEl.textContent = res.quote.text;
-      if (res.quote.author) {
-        authorEl.textContent = "— " + res.quote.author;
-        authorEl.hidden = false;
-      } else {
-        authorEl.hidden = true;
+      if (authorEl) {
+        authorEl.textContent = res.quote.author ? "— " + res.quote.author : "";
+        authorEl.hidden = !res.quote.author;
       }
-      nextBtn.disabled = res.poolSize <= 1;
-      shareBtn.disabled = false;
+      if (nextBtn) nextBtn.disabled = res.poolSize <= 1;
+      if (shareBtn) shareBtn.disabled = false;
     } else {
       textEl.textContent = "Chưa có câu nói nào trong kho. Hãy thêm câu hoặc nhập file ở mục Lời hay.";
-      authorEl.hidden = true;
-      nextBtn.disabled = true;
-      shareBtn.disabled = true;
+      if (authorEl) authorEl.hidden = true;
+      if (nextBtn) nextBtn.disabled = true;
+      if (shareBtn) shareBtn.disabled = true;
     }
   }
 
   function shouldAutoOpenGreeting() {
+    if (!byId("view-loichao")) return false;
     var zone = getActiveZone();
     var nowParts = A.partsIn(zone, Date.now());
     if (nowParts.h < 4) return false;
@@ -366,36 +369,40 @@
     var moonJdUT = state.selectedJd === state.todayJd ? A.msToJd(Date.now()) : (info.start + info.end) / 2;
     var age = A.moonAge(moonJdUT);
 
-    document.getElementById("hero-zone").textContent =
-      getActivePlaceLabel() + " · " + A.fmtOff(off);
-    document.getElementById("hero-solar").textContent =
-      info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2];
-    document.getElementById("hero-lunar").textContent = A.lunarLabel(info.L, true);
-    document.getElementById("hero-canchi").textContent =
-      "Ngày " + info.dayCanChi +
-      " · Tháng " + info.monthCanChi +
-      " · Năm " + info.yearCanChi + " (" + info.yearAnimal + ")";
-    document.getElementById("hero-moon-svg").innerHTML = renderMoonSvg(age);
-    document.getElementById("hero-moon-text").textContent = moonPhaseName(age);
+    setText("hero-zone", getActivePlaceLabel() + " · " + A.fmtOff(off));
+    setText("hero-solar", info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2]);
+    setText("hero-lunar", A.lunarLabel(info.L, true));
+    setText(
+      "hero-canchi",
+      "Ngày " + info.dayCanChi + " · Tháng " + info.monthCanChi + " · Năm " + info.yearCanChi + " (" + info.yearAnimal + ")"
+    );
+    var hSvg = byId("hero-moon-svg");
+    if (hSvg) hSvg.innerHTML = renderMoonSvg(age);
+    setText("hero-moon-text", moonPhaseName(age));
+    state.booted = true;
 
     var cmp = A.compareVN(state.selectedJd, zone);
-    var heroDiffEl = document.getElementById("hero-vn-diff");
-    if (cmp) {
-      var msg = "Lệch với Việt Nam: ở VN là " + A.lunarLabel(cmp.vn, false);
-      if (info.L.day === 1) {
-        msg += " (mùng 1 ở Việt Nam là " + (cmp.vn.day === 2 ? "hôm trước" : "hôm sau") + ")";
+    var heroDiffEl = byId("hero-vn-diff");
+    if (heroDiffEl) {
+      if (cmp) {
+        var msg = "Lệch với Việt Nam: ở VN là " + A.lunarLabel(cmp.vn, false);
+        if (info.L.day === 1) {
+          msg += " (mùng 1 ở Việt Nam là " + (cmp.vn.day === 2 ? "hôm trước" : "hôm sau") + ")";
+        }
+        heroDiffEl.textContent = msg;
+        heroDiffEl.hidden = false;
+      } else {
+        heroDiffEl.hidden = true;
       }
-      heroDiffEl.textContent = msg;
-      heroDiffEl.hidden = false;
-    } else {
-      heroDiffEl.hidden = true;
     }
 
-    document.getElementById("btn-today").classList.toggle("active", state.selectedJd === state.todayJd);
-    document.getElementById("btn-tomorrow").classList.toggle("active", state.selectedJd === state.todayJd + 1);
-    document.getElementById("input-date").value = formatDateInputValue(info.sd);
-    document.getElementById("date-picker-label").textContent =
-      "Chọn ngày (" + info.sd[0] + "/" + info.sd[1] + ")";
+    var btnToday = byId("btn-today");
+    var btnTmr = byId("btn-tomorrow");
+    if (btnToday) btnToday.classList.toggle("active", state.selectedJd === state.todayJd);
+    if (btnTmr) btnTmr.classList.toggle("active", state.selectedJd === state.todayJd + 1);
+    var inpDate = byId("input-date");
+    if (inpDate) inpDate.value = formatDateInputValue(info.sd);
+    setText("date-picker-label", "Chọn ngày (" + info.sd[0] + "/" + info.sd[1] + ")");
 
     var badges = [];
     badges.push('<span class="badge ' + (info.hoangDao ? "badge-good" : "badge-bad") + '">' +
@@ -406,7 +413,8 @@
     else if (info.thapTrai) badges.push('<span class="badge badge-good">Thập trai</span>');
     if (info.tamNuong) badges.push('<span class="badge badge-warn">Tam nương</span>');
     if (info.nguyetKy) badges.push('<span class="badge badge-warn">Nguyệt kỵ</span>');
-    document.getElementById("detail-badges").innerHTML = badges.join("");
+    var badgeEl = byId("detail-badges");
+    if (badgeEl) badgeEl.innerHTML = badges.join("");
 
     var rows = [];
     function addRow(label, htmlVal) {
@@ -467,27 +475,32 @@
       addRow("Sóc / Vọng hôm nay", "<strong>" + esc(phaseTexts.join(" · ")) + "</strong>");
     }
 
-    document.getElementById("detail-list").innerHTML = rows.join("");
+    var detailEl = byId("detail-list");
+    if (detailEl) detailEl.innerHTML = rows.join("");
 
-    var lacVietWrap = document.getElementById("lacviet-wrap");
-    if (state.isOnline) {
-      lacVietWrap.hidden = false;
-      document.getElementById("lacviet-hint").textContent =
-        "Nhập ngày dương " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2] + " trên trang đó.";
-    } else {
-      lacVietWrap.hidden = true;
+    var lacVietWrap = byId("lacviet-wrap");
+    if (lacVietWrap) {
+      if (state.isOnline) {
+        lacVietWrap.hidden = false;
+        setText("lacviet-hint", "Nhập ngày dương " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2] + " trên trang đó.");
+      } else {
+        lacVietWrap.hidden = true;
+      }
     }
 
     renderHours(info, zone);
   }
 
   function renderHours(info, zone) {
+    var grid = byId("hours-grid");
+    if (!grid) return;
     var lonInfo = getEffectiveLon(state.selectedJd);
     var hours = A.hoursOfDay(info, zone, state.solar, lonInfo.lon);
 
-    document.getElementById("hours-mode-note").textContent = state.solar
-      ? "Giờ Mặt Trời thật (" + formatLon(lonInfo.lon) + ")"
-      : "Giờ đồng hồ (mặc định)";
+    setText(
+      "hours-mode-note",
+      state.solar ? "Giờ Mặt Trời thật (" + formatLon(lonInfo.lon) + ")" : "Giờ đồng hồ (mặc định)"
+    );
 
     var curMin = -1;
     if (state.selectedJd === state.todayJd) {
@@ -495,7 +508,7 @@
       curMin = nowParts.h * 60 + nowParts.mi;
     }
 
-    document.getElementById("hours-grid").innerHTML = hours.map(function (h) {
+    grid.innerHTML = hours.map(function (h) {
       var isCurrent = false;
       if (curMin >= 0) {
         isCurrent = h.fromMin < h.toMin
@@ -517,15 +530,18 @@
   }
 
   function renderMonthCalendar() {
+    var grid = byId("cal-grid");
+    if (!grid) return;
     var zone = getActiveZone();
     var tz = A.tzFn(zone);
     var y = state.viewYear;
     var m = state.viewMonth;
 
-    document.getElementById("heading-month").textContent = "Tháng " + m + " / " + y;
+    setText("heading-month", "Tháng " + m + " / " + y);
 
     var todaySd = A.jdToDate(state.todayJd);
-    document.getElementById("btn-curr-month").hidden = (todaySd[1] === m && todaySd[2] === y);
+    var currBtn = byId("btn-curr-month");
+    if (currBtn) currBtn.hidden = (todaySd[1] === m && todaySd[2] === y);
 
     var firstJd = A.jdFromDate(1, m, y);
     var nextM = m === 12 ? 1 : m + 1;
@@ -534,9 +550,7 @@
     var offset = (((firstJd + 1) % 7) + 6) % 7;
 
     var cells = [];
-    for (var i = 0; i < offset; i++) {
-      cells.push('<div class="cal-empty" aria-hidden="true"></div>');
-    }
+    for (var i = 0; i < offset; i++) cells.push('<div class="cal-empty" aria-hidden="true"></div>');
 
     for (var d = 1; d <= daysInMonth; d++) {
       var jd = firstJd + d - 1;
@@ -557,22 +571,22 @@
         "</button>"
       );
     }
-
-    document.getElementById("cal-grid").innerHTML = cells.join("");
+    grid.innerHTML = cells.join("");
   }
 
   function renderUpcomingPhases() {
+    var listEl = byId("phases-list");
+    if (!listEl) return;
     var zone = getActiveZone();
     var todayInfo = A.dayInfo(state.todayJd, zone);
     var list = A.phasesWithLocal(todayInfo.start, todayInfo.start + 62, zone);
 
     if (!list.length) {
-      document.getElementById("phases-list").innerHTML =
-        '<li class="simple-item">Không có dữ liệu sóc vọng trong khoảng này.</li>';
+      listEl.innerHTML = '<li class="simple-item">Không có dữ liệu sóc vọng trong khoảng này.</li>';
       return;
     }
 
-    document.getElementById("phases-list").innerHTML = list.map(function (p) {
+    listEl.innerHTML = list.map(function (p) {
       var kind = p.full ? "🌕 Trăng tròn (Vọng)" : "🌑 Trăng mới (Sóc)";
       var solarStr = p.date[0] + "/" + p.date[1] + "/" + p.date[2];
       return (
@@ -594,15 +608,14 @@
   }
 
   function renderImportPreview() {
-    var box = document.getElementById("import-preview");
+    var box = byId("import-preview");
+    if (!box) return;
     var pending = state.pendingImport;
-    if (!pending) {
-      box.hidden = true;
-      return;
-    }
+    if (!pending) { box.hidden = true; return; }
 
     box.hidden = false;
-    var defaultSource = document.getElementById("input-import-source").value.trim();
+    var srcInput = byId("input-import-source");
+    var defaultSource = srcInput ? srcInput.value.trim() : "";
     var summary =
       "Tìm thấy " + pending.totalFound + " câu · " +
       pending.items.length + " câu mới · " +
@@ -610,44 +623,46 @@
     if (pending.switchedToPara) {
       summary += " (File không có dòng trống nên đã tự chuyển sang tách mỗi dòng một câu.)";
     }
-    document.getElementById("import-summary").textContent = summary;
+    setText("import-summary", summary);
 
     var samples = pending.items.slice(0, 3);
-    var sampleEl = document.getElementById("import-sample-list");
-    if (!samples.length) {
-      sampleEl.innerHTML = '<div class="sample-card">Tất cả câu trong file này đã có sẵn trong kho.</div>';
-    } else {
-      sampleEl.innerHTML = samples.map(function (item) {
-        var displayAuthor = item.author || defaultSource;
-        var previewText = item.text.length > 260 ? item.text.slice(0, 260) + "…" : item.text;
-        return (
-          '<div class="sample-card">' +
-            esc(previewText) +
-            (displayAuthor ? '<div class="sample-author">— ' + esc(displayAuthor) + "</div>" : "") +
-          "</div>"
-        );
-      }).join("");
+    var sampleEl = byId("import-sample-list");
+    if (sampleEl) {
+      if (!samples.length) {
+        sampleEl.innerHTML = '<div class="sample-card">Tất cả câu trong file này đã có sẵn trong kho.</div>';
+      } else {
+        sampleEl.innerHTML = samples.map(function (item) {
+          var displayAuthor = item.author || defaultSource;
+          var previewText = item.text.length > 260 ? item.text.slice(0, 260) + "…" : item.text;
+          return (
+            '<div class="sample-card">' +
+              esc(previewText) +
+              (displayAuthor ? '<div class="sample-author">— ' + esc(displayAuthor) + "</div>" : "") +
+            "</div>"
+          );
+        }).join("");
+      }
     }
 
-    var confirmBtn = document.getElementById("btn-import-confirm");
-    confirmBtn.textContent = "Nhập " + pending.items.length + " câu";
-    confirmBtn.disabled = pending.items.length === 0;
+    var confirmBtn = byId("btn-import-confirm");
+    if (confirmBtn) {
+      confirmBtn.textContent = "Nhập " + pending.items.length + " câu";
+      confirmBtn.disabled = pending.items.length === 0;
+    }
   }
 
   function renderImportedSources() {
-    var counts = {};
-    var order = [];
+    var card = byId("sources-card");
+    var listEl = byId("sources-list");
+    if (!card || !listEl) return;
+
+    var counts = {}, order = [];
     state.userData.quotes.forEach(function (q) {
       if (!q.source) return;
-      if (!counts[q.source]) {
-        counts[q.source] = 0;
-        order.push(q.source);
-      }
+      if (!counts[q.source]) { counts[q.source] = 0; order.push(q.source); }
       counts[q.source]++;
     });
 
-    var card = document.getElementById("sources-card");
-    var listEl = document.getElementById("sources-list");
     if (!order.length) {
       card.hidden = true;
       listEl.innerHTML = "";
@@ -660,10 +675,7 @@
       var isConf = state.confirmDeleteKey === delKey;
       return (
         '<li class="simple-item source-item">' +
-          '<div class="source-meta">' +
-            "<strong>" + esc(src) + "</strong>" +
-            '<span class="diff-sub">' + counts[src] + " câu</span>" +
-          "</div>" +
+          '<div class="source-meta"><strong>' + esc(src) + '</strong><span class="diff-sub">' + counts[src] + " câu</span></div>" +
           '<button type="button" class="btn-danger' + (isConf ? " confirming" : "") +
             '" data-action="delete-source" data-source="' + esc(src) + '" data-del-key="' + esc(delKey) + '">' +
             (isConf ? "Bấm lại để xóa" : "Xóa cả nhóm") +
@@ -683,7 +695,6 @@
         all.push({ isMine: true, isHidden: false, quote: state.userData.quotes[i] });
       }
     }
-
     if (state.quoteFilter === "all" || state.quoteFilter === "builtin" || state.quoteFilter === "hidden") {
       for (var b = 0; b < state.builtinQuotes.length; b++) {
         var bq = state.builtinQuotes[b];
@@ -702,16 +713,18 @@
   }
 
   function renderQuotesList() {
+    var listEl = byId("quotes-list");
+    if (!listEl) return;
     var filtered = getFilteredQuotes();
     var limit = state.quotePage * PAGE_SIZE;
     var slice = filtered.slice(0, limit);
 
-    document.getElementById("quote-count-label").textContent = filtered.length + " câu";
-    var listEl = document.getElementById("quotes-list");
+    setText("quote-count-label", filtered.length + " câu");
+    var moreBtn = byId("btn-quotes-more");
 
     if (!slice.length) {
       listEl.innerHTML = '<p class="muted-text">Không có câu nào phù hợp.</p>';
-      document.getElementById("btn-quotes-more").hidden = true;
+      if (moreBtn) moreBtn.hidden = true;
       return;
     }
 
@@ -737,8 +750,7 @@
       if (isLong) {
         actionBtns.push(
           '<button type="button" class="btn-small" data-action="toggle-expand" data-id="' + esc(q.id) + '">' +
-            (expanded ? "Thu gọn" : "Đọc hết") +
-          "</button>"
+            (expanded ? "Thu gọn" : "Đọc hết") + "</button>"
         );
       }
       actionBtns.push(
@@ -748,14 +760,12 @@
         actionBtns.push(
           '<button type="button" class="btn-danger' + (isConf ? " confirming" : "") +
             '" data-action="delete-quote" data-id="' + esc(q.id) + '" data-del-key="' + esc(delKey) + '">' +
-            (isConf ? "Bấm lại để xóa" : "Xóa") +
-          "</button>"
+            (isConf ? "Bấm lại để xóa" : "Xóa") + "</button>"
         );
       } else {
         actionBtns.push(
           '<button type="button" class="btn-small" data-action="toggle-hide" data-id="' + esc(q.id) + '">' +
-            (entry.isHidden ? "Dùng lại" : "Ẩn câu này") +
-          "</button>"
+            (entry.isHidden ? "Dùng lại" : "Ẩn câu này") + "</button>"
         );
       }
 
@@ -768,21 +778,26 @@
       );
     }).join("");
 
-    var moreBtn = document.getElementById("btn-quotes-more");
-    if (filtered.length > limit) {
-      moreBtn.hidden = false;
-      moreBtn.textContent = "Xem thêm (" + (filtered.length - limit) + " câu còn lại)";
-    } else {
-      moreBtn.hidden = true;
+    if (moreBtn) {
+      if (filtered.length > limit) {
+        moreBtn.hidden = false;
+        moreBtn.textContent = "Xem thêm (" + (filtered.length - limit) + " câu còn lại)";
+      } else {
+        moreBtn.hidden = true;
+      }
     }
   }
 
   function renderLoiHay() {
-    document.getElementById("quote-stats").textContent =
+    if (!byId("quote-stats")) return;
+    setText(
+      "quote-stats",
       "Kho có sẵn: " + state.builtinQuotes.length + " câu (đang ẩn " + state.userData.hidden.length +
-      ") · Câu của tôi: " + state.userData.quotes.length + " câu";
+      ") · Câu của tôi: " + state.userData.quotes.length + " câu"
+    );
 
-    document.getElementById("toggle-only-mine").checked = !!state.userData.onlyMine;
+    var onlyToggle = byId("toggle-only-mine");
+    if (onlyToggle) onlyToggle.checked = !!state.userData.onlyMine;
     if (state.userData.onlyMine && state.userData.quotes.length === 0) {
       setBanner("only-mine-notice", "Bạn chưa có câu nào của riêng mình. App vẫn tạm dùng kho có sẵn cho đến khi bạn thêm câu.", "");
     } else {
@@ -798,37 +813,39 @@
     renderQuotesList();
   }
 
-  /* ===================== 6. Hiển thị màn Nơi xem & Cài đặt ===================== */
+  /* ===================== 6. Hiển thị màn Nơi xem ===================== */
   function renderNoiXem() {
+    if (!byId("place-summary-title")) return;
     var zone = getActiveZone();
     var off = A.offsetHours(zone, Date.now());
     var lonInfo = getEffectiveLon(state.selectedJd);
 
-    document.getElementById("place-summary-title").textContent = getActivePlaceLabel();
-    document.getElementById("place-summary-meta").textContent =
-      zone + " · " + A.fmtOff(off) + " · Kinh độ " + formatLon(lonInfo.lon);
+    setText("place-summary-title", getActivePlaceLabel());
+    setText("place-summary-meta", zone + " · " + A.fmtOff(off) + " · Kinh độ " + formatLon(lonInfo.lon));
 
     var devOff = A.offsetHours(state.deviceZone, Date.now());
-    document.getElementById("device-zone-desc").textContent =
-      state.deviceZone + " (" + A.fmtOff(devOff) + ")";
+    setText("device-zone-desc", state.deviceZone + " (" + A.fmtOff(devOff) + ")");
 
     var radios = document.querySelectorAll('input[name="zone-mode"]');
-    for (var i = 0; i < radios.length; i++) {
-      radios[i].checked = radios[i].value === state.zoneMode;
-    }
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === state.zoneMode;
 
-    document.getElementById("preset-picker-box").hidden = state.zoneMode !== "preset";
-    document.getElementById("iana-picker-box").hidden = state.zoneMode !== "iana";
-    document.getElementById("select-preset").value = String(state.presetIdx);
+    var presetBox = byId("preset-picker-box");
+    var ianaBox = byId("iana-picker-box");
+    var selPreset = byId("select-preset");
+    if (presetBox) presetBox.hidden = state.zoneMode !== "preset";
+    if (ianaBox) ianaBox.hidden = state.zoneMode !== "iana";
+    if (selPreset) selPreset.value = String(state.presetIdx);
 
-    var lonInput = document.getElementById("input-lon");
-    if (document.activeElement !== lonInput) {
-      lonInput.value = state.customLon !== null ? String(state.customLon) : "";
+    var lonInput = byId("input-lon");
+    if (lonInput) {
+      if (document.activeElement !== lonInput) {
+        lonInput.value = state.customLon !== null ? String(state.customLon) : "";
+      }
+      lonInput.placeholder = "Tự động: " + lonInfo.lon;
     }
-    lonInput.placeholder = "Tự động: " + lonInfo.lon;
-    document.getElementById("lon-effective-note").textContent =
-      "Đang dùng kinh độ: " + formatLon(lonInfo.lon) + " (" + lonInfo.source + ").";
-    document.getElementById("toggle-solar").checked = state.solar;
+    setText("lon-effective-note", "Đang dùng kinh độ: " + formatLon(lonInfo.lon) + " (" + lonInfo.source + ").");
+    var tSolar = byId("toggle-solar");
+    if (tSolar) tSolar.checked = state.solar;
 
     var selInfo = A.dayInfo(state.selectedJd, zone);
     var vnInfo = A.lunarVN(state.selectedJd);
@@ -854,35 +871,564 @@
           (cmp.vn.day === 2 ? "hôm trước" : "hôm sau") + "</strong>.";
       }
     }
-    document.getElementById("vn-compare-box").innerHTML = compareHtml;
+    var cmpBox = byId("vn-compare-box");
+    if (cmpBox) cmpBox.innerHTML = compareHtml;
 
     var diffs = A.upcomingDiffs(zone, 6);
-    var diffsEl = document.getElementById("diffs-list");
-    if (!diffs.length) {
-      diffsEl.innerHTML =
-        '<li class="simple-item">Không có ngày mùng 1 nào bị lệch so với Việt Nam trong 400 ngày tới.</li>';
-    } else {
-      diffsEl.innerHTML = diffs.map(function (d) {
-        var mName = "Mùng 1 tháng " + A.lunarMonthName(d.month) + (d.leap ? " nhuận" : "");
-        var sdStr = d.sd[0] + "/" + d.sd[1] + "/" + d.sd[2];
-        return (
-          '<li>' +
-            '<button type="button" class="diff-btn" data-jump-jd="' + d.jd + '">' +
+    var diffsEl = byId("diffs-list");
+    if (diffsEl) {
+      if (!diffs.length) {
+        diffsEl.innerHTML = '<li class="simple-item">Không có ngày mùng 1 nào bị lệch so với Việt Nam trong 400 ngày tới.</li>';
+      } else {
+        diffsEl.innerHTML = diffs.map(function (d) {
+          var mName = "Mùng 1 tháng " + A.lunarMonthName(d.month) + (d.leap ? " nhuận" : "");
+          var sdStr = d.sd[0] + "/" + d.sd[1] + "/" + d.sd[2];
+          return (
+            '<li><button type="button" class="diff-btn" data-jump-jd="' + d.jd + '">' +
               "<strong>" + esc(sdStr) + " · " + esc(mName) + "</strong>" +
               '<span class="diff-sub">Ở Việt Nam là ' + esc(d.vnIs) + " (bấm để xem ngày này)</span>" +
-            "</button>" +
-          "</li>"
-        );
-      }).join("");
+            "</button></li>"
+          );
+        }).join("");
+      }
     }
   }
 
-  function renderCaiDat() {
-    var set = state.userData.settings;
-    var native = isNative();
+  function populatePresetSelect() {
+    var sel = byId("select-preset");
+    if (!sel) return;
+    var now = Date.now();
+    sel.innerHTML = A.PRESETS.map(function (p, idx) {
+      var off = A.fmtOff(A.offsetHours(p[0], now));
+      return '<option value="' + idx + '">' + esc(p[1] + " (" + off + " · " + p[0] + ")") + "</option>";
+    }).join("");
+  }
 
-    document.getElementById("notify-web-note").hidden = native;
-    document.getElementById("notify-perm-card").hidden = !native || state.notifyPerm === "granted";
+  function populateIanaSelect(filterText) {
+    var sel = byId("select-iana");
+    if (!sel) return;
+    var q = (filterText || "").trim().toLowerCase();
+    var filtered = state.allZones.filter(function (z) {
+      return !q || z.toLowerCase().indexOf(q) >= 0;
+    });
+    if (!filtered.length) {
+      sel.innerHTML = '<option value="">Không tìm thấy múi giờ phù hợp</option>';
+      return;
+    }
+    sel.innerHTML = filtered.map(function (z) {
+      return '<option value="' + esc(z) + '">' + esc(z) + "</option>";
+    }).join("");
+    if (filtered.indexOf(state.ianaZone) >= 0) sel.value = state.ianaZone;
+  }
 
-    document.getElementById("toggle-morning-on").checked = !!set.morning.on;
-    var
+  /* ===================== 7. Điều hướng & đồng bộ thời gian ===================== */
+  function setView(viewName) {
+    if (!byId("view-" + viewName)) viewName = "lich";
+    state.view = viewName;
+    ["loichao", "lich", "loihay", "noixem", "caidat"].forEach(function (v) {
+      var el = byId("view-" + v);
+      if (el) el.hidden = (v !== viewName);
+    });
+
+    var btns = document.querySelectorAll(".tab-btn");
+    for (var i = 0; i < btns.length; i++) {
+      var active = btns[i].getAttribute("data-tab") === viewName;
+      btns[i].classList.toggle("active", active);
+      if (active) btns[i].setAttribute("aria-current", "page");
+      else btns[i].removeAttribute("aria-current");
+    }
+
+    if (viewName === "loichao") {
+      markGreetingShownToday();
+      renderGreeting();
+    } else if (viewName === "loihay") {
+      renderLoiHay();
+    } else if (viewName === "noixem") {
+      renderNoiXem();
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function selectDay(jd, syncMonth) {
+    state.selectedJd = jd;
+    if (syncMonth) {
+      var sd = A.jdToDate(jd);
+      state.viewYear = sd[2];
+      state.viewMonth = sd[1];
+    }
+    renderAll();
+  }
+
+  function renderAll() {
+    renderHeroAndDetails();
+    renderMonthCalendar();
+    renderUpcomingPhases();
+    if (state.view === "loichao") renderGreeting();
+    if (state.view === "loihay") renderLoiHay();
+    if (state.view === "noixem") renderNoiXem();
+  }
+
+  function refreshClockAndZone(forceToday) {
+    var prevDeviceZone = state.deviceZone;
+    var prevTodayJd = state.todayJd;
+    var wasOnToday = (state.selectedJd === prevTodayJd);
+
+    state.deviceZone = getDeviceZone();
+    var activeZone = getActiveZone();
+    state.todayJd = A.todayJd(activeZone);
+
+    if (state.todayJd !== prevTodayJd) state.quoteShift = 0;
+
+    if (forceToday || !state.selectedJd || (wasOnToday && state.todayJd !== prevTodayJd)) {
+      state.selectedJd = state.todayJd;
+      var sd = A.jdToDate(state.selectedJd);
+      state.viewYear = sd[2];
+      state.viewMonth = sd[1];
+      renderAll();
+      return;
+    }
+
+    if ((state.zoneMode === "auto" && state.deviceZone !== prevDeviceZone) || state.todayJd !== prevTodayJd) {
+      renderAll();
+    } else if (state.selectedJd === state.todayJd) {
+      renderHeroAndDetails();
+      if (state.view === "loichao") renderGreeting();
+    }
+  }
+
+  function handleZoneChanged() {
+    syncStateToSettingsAndSave();
+    var wasOnToday = (state.selectedJd === state.todayJd);
+    var activeZone = getActiveZone();
+    state.todayJd = A.todayJd(activeZone);
+    if (wasOnToday) {
+      state.selectedJd = state.todayJd;
+      var sd = A.jdToDate(state.selectedJd);
+      state.viewYear = sd[2];
+      state.viewMonth = sd[1];
+    }
+    renderAll();
+  }
+
+  function setupNetwork() {
+    function setOnline(online) {
+      var next = !!online;
+      if (state.isOnline !== next) {
+        state.isOnline = next;
+        renderHeroAndDetails();
+      }
+    }
+    window.addEventListener("online", function () { setOnline(true); });
+    window.addEventListener("offline", function () { setOnline(false); });
+
+    var cap = window.Capacitor;
+    if (isNative() && cap.Plugins && cap.Plugins.Network) {
+      cap.Plugins.Network.getStatus().then(function (status) {
+        setOnline(status && status.connected);
+      }).catch(function () {});
+      cap.Plugins.Network.addListener("networkStatusChange", function (status) {
+        setOnline(status && status.connected);
+      });
+    }
+  }
+
+  function findQuoteById(id, isMine) {
+    var list = isMine ? state.userData.quotes : state.builtinQuotes;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  function handleConfirmableDelete(delKey, onConfirmed) {
+    if (state.confirmDeleteKey === delKey) {
+      clearPendingDelete();
+      onConfirmed();
+      return;
+    }
+    clearPendingDelete();
+    state.confirmDeleteKey = delKey;
+    renderLoiHay();
+    state.confirmDeleteTimer = setTimeout(function () {
+      state.confirmDeleteKey = "";
+      if (state.view === "loihay") renderLoiHay();
+    }, 5000);
+  }
+
+  function setupEvents() {
+    var tabBtns = document.querySelectorAll(".tab-btn");
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].addEventListener("click", function () {
+        setView(this.getAttribute("data-tab"));
+      });
+    }
+
+    on("btn-greet-next", "click", function () { state.quoteShift++; renderGreeting(); });
+    on("btn-greet-share", "click", function () {
+      var res = getTodayQuote();
+      if (!res.quote || !S) return;
+      S.shareQuote(res.quote).then(function (out) {
+        if (out.mode === "copied") showToast("Đã sao chép câu nói vào bộ nhớ tạm.");
+      }).catch(function () { showToast("Không thể chia sẻ câu nói lúc này."); });
+    });
+    on("btn-greet-to-lich", "click", function () { setView("lich"); });
+    on("btn-open-greeting", "click", function () { state.quoteShift = 0; setView("loichao"); });
+
+    on("btn-today", "click", function () { selectDay(state.todayJd, true); });
+    on("btn-tomorrow", "click", function () { selectDay(state.todayJd + 1, true); });
+    on("input-date", "change", function () {
+      if (!this.value) return;
+      var parts = this.value.split("-");
+      if (parts.length !== 3) return;
+      var y = parseInt(parts[0], 10), m = parseInt(parts[1], 10), d = parseInt(parts[2], 10);
+      if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        selectDay(A.jdFromDate(d, m, y), true);
+      }
+    });
+
+    on("btn-lacviet", "click", function () {
+      if (isNative()) window.open(LACVIET_URL, "_system");
+      else window.open(LACVIET_URL, "_blank", "noopener,noreferrer");
+    });
+
+    on("btn-prev-month", "click", function () {
+      if (state.viewMonth === 1) { state.viewMonth = 12; state.viewYear--; } else state.viewMonth--;
+      renderMonthCalendar();
+    });
+    on("btn-next-month", "click", function () {
+      if (state.viewMonth === 12) { state.viewMonth = 1; state.viewYear++; } else state.viewMonth++;
+      renderMonthCalendar();
+    });
+    on("btn-curr-month", "click", function () {
+      var sd = A.jdToDate(state.todayJd);
+      state.viewYear = sd[2]; state.viewMonth = sd[1];
+      renderMonthCalendar();
+    });
+    on("cal-grid", "click", function (e) {
+      var btn = e.target.closest(".cal-cell");
+      if (!btn) return;
+      var jd = parseInt(btn.getAttribute("data-jd"), 10);
+      if (isFinite(jd)) selectDay(jd, false);
+    });
+
+    on("toggle-only-mine", "change", function () {
+      state.userData.onlyMine = this.checked;
+      state.quoteShift = 0;
+      S.saveUserData(state.userData).then(renderLoiHay);
+    });
+
+    on("form-add-quote", "submit", function (e) {
+      e.preventDefault();
+      var textEl = byId("input-quote-text");
+      var authorEl = byId("input-quote-author");
+      var msgEl = byId("add-quote-msg");
+      if (!textEl) return;
+      var text = textEl.value.trim();
+      var author = authorEl ? authorEl.value.trim() : "";
+      if (!text) return;
+
+      var dup = state.builtinQuotes.some(function (q) { return q.text.trim() === text; }) ||
+        state.userData.quotes.some(function (q) { return q.text.trim() === text; });
+      if (dup) {
+        if (msgEl) { msgEl.textContent = "Câu này đã có sẵn trong kho."; msgEl.hidden = false; }
+        return;
+      }
+
+      state.userData.quotes.push({
+        id: "u-" + Date.now(),
+        text: text,
+        author: author,
+        source: "",
+        createdAt: Date.now()
+      });
+
+      S.saveUserData(state.userData).then(function () {
+        textEl.value = "";
+        if (authorEl) authorEl.value = "";
+        if (msgEl) { msgEl.textContent = "Đã lưu câu nói vào kho của bạn."; msgEl.hidden = false; }
+        state.quotePage = 1;
+        renderLoiHay();
+        showToast("Đã thêm 1 câu mới.");
+      });
+    });
+
+    on("input-import-file", "change", function () {
+      var input = this;
+      var file = input.files && input.files[0];
+      if (!file || !I) return;
+
+      state.pendingImport = null;
+      var previewBox = byId("import-preview");
+      if (previewBox) previewBox.hidden = true;
+      setBanner("import-msg", "Đang đọc file " + file.name + "...", "");
+
+      I.parseFileForImport(file, state.builtinQuotes, state.userData.quotes)
+        .then(function (result) {
+          setBanner("import-msg", "", "");
+          state.pendingImport = result;
+          var srcIn = byId("input-import-source");
+          if (srcIn) srcIn.value = result.filename;
+          renderImportPreview();
+        })
+        .catch(function (err) {
+          setBanner("import-msg", err && err.message ? err.message : "Không đọc được file này.", "error");
+        })
+        .then(function () { input.value = ""; });
+    });
+
+    on("input-import-source", "input", function () {
+      if (state.pendingImport) renderImportPreview();
+    });
+
+    on("btn-import-cancel", "click", function () {
+      state.pendingImport = null;
+      var previewBox = byId("import-preview");
+      if (previewBox) previewBox.hidden = true;
+      setBanner("import-msg", "", "");
+    });
+
+    on("btn-import-confirm", "click", function () {
+      var pending = state.pendingImport;
+      if (!pending || !pending.items.length) return;
+
+      var srcIn = byId("input-import-source");
+      var sourceLabel = (srcIn ? srcIn.value.trim() : "") || pending.filename;
+      var now = Date.now();
+      for (var k = 0; k < pending.items.length; k++) {
+        var it = pending.items[k];
+        state.userData.quotes.push({
+          id: "u-" + now + "-" + k,
+          text: it.text,
+          author: it.author || sourceLabel,
+          source: pending.filename,
+          createdAt: now
+        });
+      }
+
+      var countAdded = pending.items.length;
+      var countDup = pending.duplicates;
+      state.pendingImport = null;
+      var previewBox = byId("import-preview");
+      if (previewBox) previewBox.hidden = true;
+
+      S.saveUserData(state.userData).then(function () {
+        state.quotePage = 1;
+        setBanner(
+          "import-msg",
+          "Đã nhập " + countAdded + " câu từ \"" + pending.filename + "\"" +
+            (countDup ? " (bỏ qua " + countDup + " câu trùng)." : "."),
+          "ok"
+        );
+        renderLoiHay();
+        showToast("Đã nhập " + countAdded + " câu.");
+      });
+    });
+
+    on("sources-list", "click", function (e) {
+      var btn = e.target.closest('[data-action="delete-source"]');
+      if (!btn) return;
+      var src = btn.getAttribute("data-source");
+      var delKey = btn.getAttribute("data-del-key");
+      handleConfirmableDelete(delKey, function () {
+        var before = state.userData.quotes.length;
+        state.userData.quotes = state.userData.quotes.filter(function (q) { return q.source !== src; });
+        var removed = before - state.userData.quotes.length;
+        S.saveUserData(state.userData).then(function () {
+          renderLoiHay();
+          showToast("Đã xóa " + removed + " câu thuộc \"" + src + "\".");
+        });
+      });
+    });
+
+    on("btn-backup", "click", function () {
+      var sd = A.jdToDate(state.todayJd);
+      S.exportBackup(state.userData, sd).then(function (out) {
+        setBanner(
+          "backup-msg",
+          (out.mode === "downloaded" ? "Đã tải file sao lưu: " : "Đã mở bảng chia sẻ cho file: ") + out.filename,
+          "ok"
+        );
+      }).catch(function () {
+        setBanner("backup-msg", "Không thể xuất file sao lưu lúc này.", "error");
+      });
+    });
+
+    on("input-restore-file", "change", function () {
+      var input = this;
+      var file = input.files && input.files[0];
+      if (!file) return;
+
+      file.text().then(function (txt) {
+        var check = S.parseAndValidateBackup(txt);
+        if (!check.ok) { setBanner("backup-msg", check.error, "error"); return; }
+        var res = S.mergeBackup(state.userData, state.builtinQuotes, check.data);
+        state.userData = res.data;
+        return S.saveUserData(state.userData).then(function () {
+          var parts = ["Đã thêm " + res.added + " câu mới"];
+          if (res.duplicates) parts.push("bỏ qua " + res.duplicates + " câu trùng");
+          if (res.hiddenAdded) parts.push("cập nhật " + res.hiddenAdded + " câu ẩn");
+          setBanner("backup-msg", "Khôi phục xong: " + parts.join(", ") + ".", "ok");
+          state.quotePage = 1;
+          renderLoiHay();
+          showToast("Đã khôi phục kho câu.");
+        });
+      }).catch(function () {
+        setBanner("backup-msg", "Không đọc được file sao lưu đã chọn.", "error");
+      }).then(function () { input.value = ""; });
+    });
+
+    on("input-quote-search", "input", function () {
+      state.quoteSearch = this.value;
+      state.quotePage = 1;
+      renderQuotesList();
+    });
+
+    var filterBtns = document.querySelectorAll(".filter-btn");
+    for (var f = 0; f < filterBtns.length; f++) {
+      filterBtns[f].addEventListener("click", function () {
+        state.quoteFilter = this.getAttribute("data-filter");
+        state.quotePage = 1;
+        renderLoiHay();
+      });
+    }
+
+    on("btn-quotes-more", "click", function () { state.quotePage++; renderQuotesList(); });
+
+    on("quotes-list", "click", function (e) {
+      var btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      var action = btn.getAttribute("data-action");
+      var id = btn.getAttribute("data-id");
+
+      if (action === "toggle-expand") {
+        state.expandedQuotes[id] = !state.expandedQuotes[id];
+        renderQuotesList();
+      } else if (action === "share-quote") {
+        var q = findQuoteById(id, btn.getAttribute("data-mine") === "1");
+        if (!q) return;
+        S.shareQuote(q).then(function (out) {
+          if (out.mode === "copied") showToast("Đã sao chép câu nói vào bộ nhớ tạm.");
+        }).catch(function () { showToast("Không thể chia sẻ câu nói lúc này."); });
+      } else if (action === "toggle-hide") {
+        var idx = state.userData.hidden.indexOf(id);
+        if (idx >= 0) { state.userData.hidden.splice(idx, 1); showToast("Đã dùng lại câu này."); }
+        else { state.userData.hidden.push(id); showToast("Đã ẩn câu có sẵn này."); }
+        S.saveUserData(state.userData).then(renderLoiHay);
+      } else if (action === "delete-quote") {
+        handleConfirmableDelete(btn.getAttribute("data-del-key"), function () {
+          state.userData.quotes = state.userData.quotes.filter(function (item) { return item.id !== id; });
+          S.saveUserData(state.userData).then(function () {
+            renderLoiHay();
+            showToast("Đã xóa 1 câu của bạn.");
+          });
+        });
+      }
+    });
+
+    var radios = document.querySelectorAll('input[name="zone-mode"]');
+    for (var r = 0; r < radios.length; r++) {
+      radios[r].addEventListener("change", function () {
+        if (!this.checked) return;
+        state.zoneMode = this.value;
+        if (state.zoneMode === "iana" && !state.ianaZone) state.ianaZone = state.deviceZone;
+        handleZoneChanged();
+      });
+    }
+
+    on("select-preset", "change", function () {
+      state.presetIdx = parseInt(this.value, 10) || 0;
+      state.zoneMode = "preset";
+      handleZoneChanged();
+    });
+    on("input-iana-search", "input", function () { populateIanaSelect(this.value); });
+    on("select-iana", "change", function () {
+      if (!this.value) return;
+      state.ianaZone = this.value;
+      state.zoneMode = "iana";
+      handleZoneChanged();
+    });
+    on("input-lon", "change", function () {
+      var raw = this.value.trim();
+      if (!raw) state.customLon = null;
+      else {
+        var v = parseFloat(raw);
+        if (isFinite(v) && v >= -180 && v <= 180) state.customLon = Math.round(v * 100) / 100;
+      }
+      syncStateToSettingsAndSave().then(renderAll);
+    });
+    on("btn-lon-auto", "click", function () {
+      state.customLon = null;
+      var lonEl = byId("input-lon");
+      if (lonEl) lonEl.value = "";
+      syncStateToSettingsAndSave().then(renderAll);
+    });
+    on("toggle-solar", "change", function () {
+      state.solar = this.checked;
+      syncStateToSettingsAndSave().then(renderAll);
+    });
+    on("diffs-list", "click", function (e) {
+      var btn = e.target.closest(".diff-btn");
+      if (!btn) return;
+      var jd = parseInt(btn.getAttribute("data-jump-jd"), 10);
+      if (isFinite(jd)) { selectDay(jd, true); setView("lich"); }
+    });
+
+    setInterval(function () { refreshClockAndZone(false); }, 60000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        refreshClockAndZone(false);
+        if (shouldAutoOpenGreeting()) setView("loichao");
+      }
+    });
+    window.addEventListener("focus", function () { refreshClockAndZone(false); });
+
+    var cap = window.Capacitor;
+    if (isNative() && cap.Plugins && cap.Plugins.App) {
+      cap.Plugins.App.addListener("appStateChange", function (s) {
+        if (s && s.isActive) {
+          refreshClockAndZone(false);
+          if (shouldAutoOpenGreeting()) setView("loichao");
+        }
+      });
+      cap.Plugins.App.addListener("backButton", function () {
+        if (state.view !== "lich") setView("lich");
+        else cap.Plugins.App.exitApp();
+      });
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    try {
+      if (!A) { showBootError("Không tải được www/js/lunar-core.js"); return; }
+      if (!S) { showBootError("Không tải được www/js/storage.js"); return; }
+
+      state.deviceZone = getDeviceZone();
+      state.ianaZone = state.deviceZone;
+      state.allZones = loadAllIanaZones();
+      state.userData = S.defaultUserData();
+
+      // Vẽ ngày âm ngay lập tức, không chờ đọc bộ nhớ để tránh treo màn hình
+      populatePresetSelect();
+      populateIanaSelect("");
+      setupNetwork();
+      setupEvents();
+      refreshClockAndZone(true);
+
+      Promise.all([
+        withTimeout(S.loadBuiltinQuotes(), 3000, []),
+        withTimeout(S.loadUserData(), 3000, S.defaultUserData())
+      ]).then(function (results) {
+        state.builtinQuotes = results[0] || [];
+        state.userData = results[1] || S.defaultUserData();
+        applySettingsToState();
+        refreshClockAndZone(true);
+        if (shouldAutoOpenGreeting()) setView("loichao");
+        else setView("lich");
+      }).catch(function (err) {
+        showToast("Lỗi tải kho câu: " + (err && err.message ? err.message : "không rõ"));
+      });
+    } catch (err) {
+      showBootError(err && err.message ? err.message : String(err));
+    }
+  });
+})();
