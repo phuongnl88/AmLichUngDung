@@ -5,7 +5,6 @@
   var S = window.AmLichStorage;
   var I = window.AmLichImport;
   var N = window.AmLichNotify;
-  var W = window.AmLichWeather;
   var LACVIET_URL = "https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
   var ONBOARD_KEY = "amlich_onboarded_v1";
@@ -31,8 +30,6 @@
 
     builtinQuotes: [],
     userData: null,
-    weatherCache: null,
-    weatherLoading: false,
     quoteShift: 0,
     quoteFilter: "all",
     quoteSearch: "",
@@ -89,32 +86,4 @@
           if (!done) { done = true; clearTimeout(timer); resolve(val); }
         },
         function () {
-          if (!done) { done = true; clearTimeout(timer); resolve(fallbackVal); }
-        }
-      );
-    });
-  }
-
-  /* ===================== 1. Tiện ích chung ===================== */
-  function esc(str) {
-    return String(str == null ? "" : str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function normalizeVi(str) {
-    var s = String(str == null ? "" : str).replace(/đ/g, "d").replace(/Đ/g, "D");
-    if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    return s.toLowerCase();
-  }
-
-  function isNative() {
-    var cap = window.Capacitor;
-    return !!(cap && cap.isNativePlatform && cap.isNativePlatform());
-  }
-
-  function showToast(msg) {
-    var el = byId("toast");
-    if (!el
+          if (!done) { done = true; clearTimeout(timer);
