@@ -1,0 +1,112 @@
+name: Build Android và GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Kiểm thử và Build Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài đặt thư viện (npm ci)
+        run: npm ci
+
+      - name: Chạy kiểm thử âm lịch
+        run: node tests/lunar.test.js
+
+      - name: Đồng bộ Capacitor sang Android
+        run: npx cap sync android
+
+      - name: Cài đặt Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cấp quyền chạy gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build APK thử nghiệm (Debug)
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Tải file APK lên Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: am-lich-ung-dung-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Build AAB phát hành có ký (chỉ khi đẩy tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          sed -i -E "s/(versionCode[[:space:]]*=?[[:space:]]*)[0-9]+/\1${VERSION_CODE}/" android/app/build.gradle
+          sed -i -E "s/(versionName[[:space:]]*=?[[:space:]]*)\"[^\"]+\"/\1\"${VERSION_NAME}\"/" android/app/build.gradle
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          cd android
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Tải file AAB lên Artifacts (chỉ khi đẩy tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: am-lich-ung-dung-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+
+  deploy-pages:
+    name: Đăng bản máy tính lên GitHub Pages
+    needs: build-android
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cấu hình GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Đóng gói thư mục www
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+      - name: Xuất bản lên GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
