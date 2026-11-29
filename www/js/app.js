@@ -4,14 +4,16 @@
   var A = window.AmLich;
   var S = window.AmLichStorage;
   var I = window.AmLichImport;
+  var N = window.AmLichNotify;
   var LACVIET_URL = "[https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php](https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php)";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
+  var ONBOARD_KEY = "amlich_onboarded_v1";
   var PAGE_SIZE = 30;
   var TRUNCATE_LEN = 240;
 
   var state = {
-    view: "lich",          // "loichao" | "lich" | "loihay" | "noixem" | "caidat"
-    zoneMode: "auto",      // "auto" | "preset" | "iana"
+    view: "lich",
+    zoneMode: "auto",
     presetIdx: 0,
     ianaZone: "Asia/Ho_Chi_Minh",
     customLon: null,
@@ -24,18 +26,21 @@
     isOnline: typeof navigator !== "undefined" ? navigator.onLine !== false : true,
     allZones: [],
 
-    // Kho câu & Lời chào
     builtinQuotes: [],
     userData: null,
     quoteShift: 0,
-    quoteFilter: "all",    // "all" | "mine" | "builtin" | "hidden"
+    quoteFilter: "all",
     quoteSearch: "",
     quotePage: 1,
     expandedQuotes: {},
     pendingImport: null,
     confirmDeleteKey: "",
     confirmDeleteTimer: null,
-    toastTimer: null
+    toastTimer: null,
+
+    notifyPerm: "unsupported",
+    notifyScheduledCount: 0,
+    openedFromNotify: false
   };
 
   /* ===================== 1. Tiện ích chung ===================== */
@@ -67,9 +72,7 @@
     el.textContent = msg;
     el.hidden = false;
     if (state.toastTimer) clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(function () {
-      el.hidden = true;
-    }, 2800);
+    state.toastTimer = setTimeout(function () { el.hidden = true; }, 2800);
   }
 
   function setBanner(id, msg, kind) {
@@ -145,13 +148,9 @@
 
   function syncStateToSettingsAndSave() {
     var set = state.userData.settings;
-    if (state.zoneMode === "auto") {
-      set.zone = "auto";
-    } else if (state.zoneMode === "preset") {
-      set.zone = "preset:" + A.PRESETS[state.presetIdx][1];
-    } else {
-      set.zone = state.ianaZone || "auto";
-    }
+    if (state.zoneMode === "auto") set.zone = "auto";
+    else if (state.zoneMode === "preset") set.zone = "preset:" + A.PRESETS[state.presetIdx][1];
+    else set.zone = state.ianaZone || "auto";
     set.lon = state.customLon;
     set.solar = state.solar;
     return S.saveUserData(state.userData);
@@ -234,7 +233,7 @@
     );
   }
 
-  /* ===================== 3. Kho câu & Màn hình Lời chào ===================== */
+  /* ===================== 3. Kho câu, Thông báo & Lời chào ===================== */
   function getActiveQuotePool() {
     var hiddenSet = new Set(state.userData.hidden);
     var visibleBuiltin = state.builtinQuotes.filter(function (q) {
@@ -243,9 +242,7 @@
     var mine = state.userData.quotes;
 
     if (state.userData.onlyMine) {
-      if (mine.length > 0) {
-        return { pool: mine, notice: "" };
-      }
+      if (mine.length > 0) return { pool: mine, notice: "" };
       var fallbackPool = visibleBuiltin.length ? visibleBuiltin : state.builtinQuotes;
       return {
         pool: fallbackPool,
@@ -254,9 +251,7 @@
     }
 
     var combined = visibleBuiltin.concat(mine);
-    if (combined.length > 0) {
-      return { pool: combined, notice: "" };
-    }
+    if (combined.length > 0) return { pool: combined, notice: "" };
     if (state.builtinQuotes.length > 0) {
       return {
         pool: state.builtinQuotes,
@@ -270,6 +265,39 @@
     var res = getActiveQuotePool();
     var q = A.quoteOfDay(res.pool, state.todayJd, state.quoteShift);
     return { quote: q, poolSize: res.pool.length, notice: res.notice };
+  }
+
+  function scheduleNotifications() {
+    if (!N || !state.userData) return Promise.resolve();
+    var poolRes = getActiveQuotePool();
+    return N.rescheduleAll({
+      zone: getActiveZone(),
+      userData: state.userData,
+      pool: poolRes.pool
+    }).then(function (out) {
+      if (out) {
+        state.notifyPerm = out.permission;
+        state.notifyScheduledCount = out.scheduled;
+      }
+      renderWebRemindBanner();
+      if (state.view === "caidat") renderCaiDat();
+    });
+  }
+
+  function renderWebRemindBanner() {
+    var el = document.getElementById("web-remind-banner");
+    if (!el || !N || !state.userData) return;
+    if (isNative()) {
+      el.hidden = true;
+      return;
+    }
+    var rem = N.buildReminderForTriggerDay(state.todayJd, getActiveZone(), state.userData.settings.remind);
+    if (rem && rem.lines.length) {
+      el.textContent = "🔔 " + rem.lines.join("\n");
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
   }
 
   function renderGreeting() {
@@ -327,9 +355,7 @@
   }
 
   function markGreetingShownToday() {
-    try {
-      localStorage.setItem(LAST_GREET_KEY, String(state.todayJd));
-    } catch (e) {}
+    try { localStorage.setItem(LAST_GREET_KEY, String(state.todayJd)); } catch (e) {}
   }
 
   /* ===================== 4. Hiển thị màn Lịch ===================== */
@@ -577,7 +603,6 @@
 
     box.hidden = false;
     var defaultSource = document.getElementById("input-import-source").value.trim();
-
     var summary =
       "Tìm thấy " + pending.totalFound + " câu · " +
       pending.items.length + " câu mới · " +
@@ -655,11 +680,7 @@
 
     if (state.quoteFilter === "all" || state.quoteFilter === "mine") {
       for (var i = state.userData.quotes.length - 1; i >= 0; i--) {
-        all.push({
-          isMine: true,
-          isHidden: false,
-          quote: state.userData.quotes[i]
-        });
+        all.push({ isMine: true, isHidden: false, quote: state.userData.quotes[i] });
       }
     }
 
@@ -669,20 +690,14 @@
         var isHid = hiddenSet.has(bq.id);
         if (state.quoteFilter === "hidden" && !isHid) continue;
         if (state.quoteFilter === "builtin" && isHid) continue;
-        all.push({
-          isMine: false,
-          isHidden: isHid,
-          quote: bq
-        });
+        all.push({ isMine: false, isHidden: isHid, quote: bq });
       }
     }
 
     if (!qNorm) return all;
-
     return all.filter(function (entry) {
       var q = entry.quote;
-      var hay = normalizeVi(q.text + " " + (q.author || "") + " " + (q.source || ""));
-      return hay.indexOf(qNorm) >= 0;
+      return normalizeVi(q.text + " " + (q.author || "") + " " + (q.source || "")).indexOf(qNorm) >= 0;
     });
   }
 
@@ -692,8 +707,8 @@
     var slice = filtered.slice(0, limit);
 
     document.getElementById("quote-count-label").textContent = filtered.length + " câu";
-
     var listEl = document.getElementById("quotes-list");
+
     if (!slice.length) {
       listEl.innerHTML = '<p class="muted-text">Không có câu nào phù hợp.</p>';
       document.getElementById("btn-quotes-more").hidden = true;
@@ -763,14 +778,12 @@
   }
 
   function renderLoiHay() {
-    var hiddenCount = state.userData.hidden.length;
-    var mineCount = state.userData.quotes.length;
-    var builtinCount = state.builtinQuotes.length;
     document.getElementById("quote-stats").textContent =
-      "Kho có sẵn: " + builtinCount + " câu (đang ẩn " + hiddenCount + ") · Câu của tôi: " + mineCount + " câu";
+      "Kho có sẵn: " + state.builtinQuotes.length + " câu (đang ẩn " + state.userData.hidden.length +
+      ") · Câu của tôi: " + state.userData.quotes.length + " câu";
 
     document.getElementById("toggle-only-mine").checked = !!state.userData.onlyMine;
-    if (state.userData.onlyMine && mineCount === 0) {
+    if (state.userData.onlyMine && state.userData.quotes.length === 0) {
       setBanner("only-mine-notice", "Bạn chưa có câu nào của riêng mình. App vẫn tạm dùng kho có sẵn cho đến khi bạn thêm câu.", "");
     } else {
       setBanner("only-mine-notice", "", "");
@@ -785,7 +798,7 @@
     renderQuotesList();
   }
 
-  /* ===================== 6. Hiển thị màn Nơi xem ===================== */
+  /* ===================== 6. Hiển thị màn Nơi xem & Cài đặt ===================== */
   function renderNoiXem() {
     var zone = getActiveZone();
     var off = A.offsetHours(zone, Date.now());
@@ -864,624 +877,12 @@
     }
   }
 
-  function populatePresetSelect() {
-    var sel = document.getElementById("select-preset");
-    var now = Date.now();
-    sel.innerHTML = A.PRESETS.map(function (p, idx) {
-      var off = A.fmtOff(A.offsetHours(p[0], now));
-      return '<option value="' + idx + '">' + esc(p[1] + " (" + off + " · " + p[0] + ")") + "</option>";
-    }).join("");
-  }
-
-  function populateIanaSelect(filterText) {
-    var sel = document.getElementById("select-iana");
-    var q = (filterText || "").trim().toLowerCase();
-    var filtered = state.allZones.filter(function (z) {
-      return !q || z.toLowerCase().indexOf(q) >= 0;
-    });
-    if (!filtered.length) {
-      sel.innerHTML = '<option value="">Không tìm thấy múi giờ phù hợp</option>';
-      return;
-    }
-    sel.innerHTML = filtered.map(function (z) {
-      return '<option value="' + esc(z) + '">' + esc(z) + "</option>";
-    }).join("");
-    if (filtered.indexOf(state.ianaZone) >= 0) sel.value = state.ianaZone;
-  }
-
-  /* ===================== 7. Điều hướng & đồng bộ thời gian ===================== */
-  function setView(viewName) {
-    state.view = viewName;
-    var views = ["loichao", "lich", "loihay", "noixem", "caidat"];
-    views.forEach(function (v) {
-      var el = document.getElementById("view-" + v);
-      if (el) el.hidden = (v !== viewName);
-    });
-
-    var btns = document.querySelectorAll(".tab-btn");
-    for (var i = 0; i < btns.length; i++) {
-      var active = btns[i].getAttribute("data-tab") === viewName;
-      btns[i].classList.toggle("active", active);
-      if (active) btns[i].setAttribute("aria-current", "page");
-      else btns[i].removeAttribute("aria-current");
-    }
-
-    if (viewName === "loichao") {
-      markGreetingShownToday();
-      renderGreeting();
-    } else if (viewName === "loihay") {
-      renderLoiHay();
-    } else if (viewName === "noixem") {
-      renderNoiXem();
-    }
-    window.scrollTo(0, 0);
-  }
-
-  function selectDay(jd, syncMonth) {
-    state.selectedJd = jd;
-    if (syncMonth) {
-      var sd = A.jdToDate(jd);
-      state.viewYear = sd[2];
-      state.viewMonth = sd[1];
-    }
-    renderAll();
-  }
-
-  function renderAll() {
-    renderHeroAndDetails();
-    renderMonthCalendar();
-    renderUpcomingPhases();
-    if (state.view === "loichao") renderGreeting();
-    if (state.view === "loihay") renderLoiHay();
-    if (state.view === "noixem") renderNoiXem();
-  }
-
-  function refreshClockAndZone(forceToday) {
-    var prevDeviceZone = state.deviceZone;
-    var prevTodayJd = state.todayJd;
-    var wasOnToday = (state.selectedJd === prevTodayJd);
-
-    state.deviceZone = getDeviceZone();
-    var activeZone = getActiveZone();
-    state.todayJd = A.todayJd(activeZone);
-
-    if (state.todayJd !== prevTodayJd) {
-      state.quoteShift = 0;
-    }
-
-    if (forceToday || !state.selectedJd || (wasOnToday && state.todayJd !== prevTodayJd)) {
-      state.selectedJd = state.todayJd;
-      var sd = A.jdToDate(state.selectedJd);
-      state.viewYear = sd[2];
-      state.viewMonth = sd[1];
-      renderAll();
-      return;
-    }
-
-    if ((state.zoneMode === "auto" && state.deviceZone !== prevDeviceZone) || state.todayJd !== prevTodayJd) {
-      renderAll();
-    } else if (state.selectedJd === state.todayJd) {
-      renderHeroAndDetails();
-      if (state.view === "loichao") renderGreeting();
-    }
-  }
-
-  function handleZoneChanged() {
-    syncStateToSettingsAndSave();
-    var wasOnToday = (state.selectedJd === state.todayJd);
-    var activeZone = getActiveZone();
-    state.todayJd = A.todayJd(activeZone);
-    if (wasOnToday) {
-      state.selectedJd = state.todayJd;
-      var sd = A.jdToDate(state.selectedJd);
-      state.viewYear = sd[2];
-      state.viewMonth = sd[1];
-    }
-    renderAll();
-  }
-
-  function setupNetwork() {
-    function setOnline(online) {
-      var next = !!online;
-      if (state.isOnline !== next) {
-        state.isOnline = next;
-        renderHeroAndDetails();
-      }
-    }
-
-    window.addEventListener("online", function () { setOnline(true); });
-    window.addEventListener("offline", function () { setOnline(false); });
-
-    var cap = window.Capacitor;
-    if (isNative() && cap.Plugins && cap.Plugins.Network) {
-      cap.Plugins.Network.getStatus().then(function (status) {
-        setOnline(status && status.connected);
-      }).catch(function () {});
-
-      cap.Plugins.Network.addListener("networkStatusChange", function (status) {
-        setOnline(status && status.connected);
-      });
-    }
-  }
-
-  function findQuoteById(id, isMine) {
-    var list = isMine ? state.userData.quotes : state.builtinQuotes;
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === id) return list[i];
-    }
-    return null;
-  }
-
-  function handleConfirmableDelete(delKey, onConfirmed) {
-    if (state.confirmDeleteKey === delKey) {
-      clearPendingDelete();
-      onConfirmed();
-      return;
-    }
-    clearPendingDelete();
-    state.confirmDeleteKey = delKey;
-    renderLoiHay();
-    state.confirmDeleteTimer = setTimeout(function () {
-      state.confirmDeleteKey = "";
-      if (state.view === "loihay") renderLoiHay();
-    }, 5000);
-  }
-
-  function setupEvents() {
-    // Thanh tab dưới cùng
-    var tabBtns = document.querySelectorAll(".tab-btn");
-    for (var i = 0; i < tabBtns.length; i++) {
-      tabBtns[i].addEventListener("click", function () {
-        setView(this.getAttribute("data-tab"));
-      });
-    }
-
-    // Màn Lời chào
-    document.getElementById("btn-greet-next").addEventListener("click", function () {
-      state.quoteShift++;
-      renderGreeting();
-    });
-
-    document.getElementById("btn-greet-share").addEventListener("click", function () {
-      var res = getTodayQuote();
-      if (!res.quote) return;
-      S.shareQuote(res.quote).then(function (out) {
-        if (out.mode === "copied") showToast("Đã sao chép câu nói vào bộ nhớ tạm.");
-      }).catch(function () {
-        showToast("Không thể chia sẻ câu nói lúc này.");
-      });
-    });
-
-    document.getElementById("btn-greet-to-lich").addEventListener("click", function () {
-      setView("lich");
-    });
-
-    document.getElementById("btn-open-greeting").addEventListener("click", function () {
-      state.quoteShift = 0;
-      setView("loichao");
-    });
-
-    // Màn Lịch
-    document.getElementById("btn-today").addEventListener("click", function () {
-      selectDay(state.todayJd, true);
-    });
-
-    document.getElementById("btn-tomorrow").addEventListener("click", function () {
-      selectDay(state.todayJd + 1, true);
-    });
-
-    document.getElementById("input-date").addEventListener("change", function () {
-      if (!this.value) return;
-      var parts = this.value.split("-");
-      if (parts.length !== 3) return;
-      var y = parseInt(parts[0], 10);
-      var m = parseInt(parts[1], 10);
-      var d = parseInt(parts[2], 10);
-      if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        selectDay(A.jdFromDate(d, m, y), true);
-      }
-    });
-
-    document.getElementById("btn-lacviet").addEventListener("click", function () {
-      if (isNative()) window.open(LACVIET_URL, "_system");
-      else window.open(LACVIET_URL, "_blank", "noopener,noreferrer");
-    });
-
-    document.getElementById("btn-prev-month").addEventListener("click", function () {
-      if (state.viewMonth === 1) { state.viewMonth = 12; state.viewYear--; }
-      else state.viewMonth--;
-      renderMonthCalendar();
-    });
-
-    document.getElementById("btn-next-month").addEventListener("click", function () {
-      if (state.viewMonth === 12) { state.viewMonth = 1; state.viewYear++; }
-      else state.viewMonth++;
-      renderMonthCalendar();
-    });
-
-    document.getElementById("btn-curr-month").addEventListener("click", function () {
-      var sd = A.jdToDate(state.todayJd);
-      state.viewYear = sd[2];
-      state.viewMonth = sd[1];
-      renderMonthCalendar();
-    });
-
-    document.getElementById("cal-grid").addEventListener("click", function (e) {
-      var btn = e.target.closest(".cal-cell");
-      if (!btn) return;
-      var jd = parseInt(btn.getAttribute("data-jd"), 10);
-      if (isFinite(jd)) selectDay(jd, false);
-    });
-
-    // Màn Lời hay: chỉ lấy câu của tôi
-    document.getElementById("toggle-only-mine").addEventListener("change", function () {
-      state.userData.onlyMine = this.checked;
-      state.quoteShift = 0;
-      S.saveUserData(state.userData).then(function () {
-        renderLoiHay();
-      });
-    });
-
-    // Màn Lời hay: thêm câu bằng tay
-    document.getElementById("form-add-quote").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var textEl = document.getElementById("input-quote-text");
-      var authorEl = document.getElementById("input-quote-author");
-      var msgEl = document.getElementById("add-quote-msg");
-      var text = textEl.value.trim();
-      var author = authorEl.value.trim();
-
-      if (!text) return;
-
-      var dup = state.builtinQuotes.some(function (q) { return q.text.trim() === text; }) ||
-        state.userData.quotes.some(function (q) { return q.text.trim() === text; });
-      if (dup) {
-        msgEl.textContent = "Câu này đã có sẵn trong kho.";
-        msgEl.hidden = false;
-        return;
-      }
-
-      state.userData.quotes.push({
-        id: "u-" + Date.now(),
-        text: text,
-        author: author,
-        source: "",
-        createdAt: Date.now()
-      });
-
-      S.saveUserData(state.userData).then(function () {
-        textEl.value = "";
-        authorEl.value = "";
-        msgEl.textContent = "Đã lưu câu nói vào kho của bạn.";
-        msgEl.hidden = false;
-        state.quotePage = 1;
-        renderLoiHay();
-        showToast("Đã thêm 1 câu mới.");
-      });
-    });
-
-    // Màn Lời hay: nhập từ file (.docx, .txt)
-    document.getElementById("input-import-file").addEventListener("change", function () {
-      var input = this;
-      var file = input.files && input.files[0];
-      if (!file) return;
-
-      state.pendingImport = null;
-      document.getElementById("import-preview").hidden = true;
-      setBanner("import-msg", "Đang đọc file " + file.name + "...", "");
-
-      I.parseFileForImport(file, state.builtinQuotes, state.userData.quotes)
-        .then(function (result) {
-          setBanner("import-msg", "", "");
-          state.pendingImport = result;
-          document.getElementById("input-import-source").value = result.filename;
-          renderImportPreview();
-        })
-        .catch(function (err) {
-          setBanner("import-msg", err && err.message ? err.message : "Không đọc được file này.", "error");
-        })
-        .finally(function () {
-          input.value = "";
-        });
-    });
-
-    document.getElementById("input-import-source").addEventListener("input", function () {
-      if (state.pendingImport) renderImportPreview();
-    });
-
-    document.getElementById("btn-import-cancel").addEventListener("click", function () {
-      state.pendingImport = null;
-      document.getElementById("import-preview").hidden = true;
-      setBanner("import-msg", "", "");
-    });
-
-    document.getElementById("btn-import-confirm").addEventListener("click", function () {
-      var pending = state.pendingImport;
-      if (!pending || !pending.items.length) return;
-
-      var sourceLabel = document.getElementById("input-import-source").value.trim() || pending.filename;
-      var now = Date.now();
-      for (var k = 0; k < pending.items.length; k++) {
-        var it = pending.items[k];
-        state.userData.quotes.push({
-          id: "u-" + now + "-" + k,
-          text: it.text,
-          author: it.author || sourceLabel,
-          source: pending.filename,
-          createdAt: now
-        });
-      }
-
-      var countAdded = pending.items.length;
-      var countDup = pending.duplicates;
-      state.pendingImport = null;
-      document.getElementById("import-preview").hidden = true;
-
-      S.saveUserData(state.userData).then(function () {
-        state.quotePage = 1;
-        setBanner(
-          "import-msg",
-          "Đã nhập " + countAdded + " câu từ \"" + pending.filename + "\"" +
-            (countDup ? " (bỏ qua " + countDup + " câu trùng)." : "."),
-          "ok"
-        );
-        renderLoiHay();
-        showToast("Đã nhập " + countAdded + " câu.");
-      });
-    });
-
-    // Xóa cả nhóm theo file đã nhập (bấm 2 lần)
-    document.getElementById("sources-list").addEventListener("click", function (e) {
-      var btn = e.target.closest('[data-action="delete-source"]');
-      if (!btn) return;
-      var src = btn.getAttribute("data-source");
-      var delKey = btn.getAttribute("data-del-key");
-      handleConfirmableDelete(delKey, function () {
-        var before = state.userData.quotes.length;
-        state.userData.quotes = state.userData.quotes.filter(function (q) {
-          return q.source !== src;
-        });
-        var removed = before - state.userData.quotes.length;
-        S.saveUserData(state.userData).then(function () {
-          renderLoiHay();
-          showToast("Đã xóa " + removed + " câu thuộc \"" + src + "\".");
-        });
-      });
-    });
-
-    // Sao lưu & Khôi phục
-    document.getElementById("btn-backup").addEventListener("click", function () {
-      var sd = A.jdToDate(state.todayJd);
-      S.exportBackup(state.userData, sd).then(function (out) {
-        if (out.mode === "downloaded") {
-          setBanner("backup-msg", "Đã tải file sao lưu: " + out.filename, "ok");
-        } else {
-          setBanner("backup-msg", "Đã mở bảng chia sẻ cho file: " + out.filename, "ok");
-        }
-      }).catch(function () {
-        setBanner("backup-msg", "Không thể xuất file sao lưu lúc này.", "error");
-      });
-    });
-
-    document.getElementById("input-restore-file").addEventListener("change", function () {
-      var input = this;
-      var file = input.files && input.files[0];
-      if (!file) return;
-
-      file.text().then(function (txt) {
-        var check = S.parseAndValidateBackup(txt);
-        if (!check.ok) {
-          setBanner("backup-msg", check.error, "error");
-          return;
-        }
-        var res = S.mergeBackup(state.userData, state.builtinQuotes, check.data);
-        state.userData = res.data;
-        return S.saveUserData(state.userData).then(function () {
-          var parts = ["Đã thêm " + res.added + " câu mới"];
-          if (res.duplicates) parts.push("bỏ qua " + res.duplicates + " câu trùng");
-          if (res.hiddenAdded) parts.push("cập nhật " + res.hiddenAdded + " câu ẩn");
-          setBanner("backup-msg", "Khôi phục xong: " + parts.join(", ") + ".", "ok");
-          state.quotePage = 1;
-          renderLoiHay();
-          showToast("Đã khôi phục kho câu.");
-        });
-      }).catch(function () {
-        setBanner("backup-msg", "Không đọc được file sao lưu đã chọn.", "error");
-      }).finally(function () {
-        input.value = "";
-      });
-    });
-
-    // Tìm kiếm, lọc, xem thêm và thao tác từng câu
-    document.getElementById("input-quote-search").addEventListener("input", function () {
-      state.quoteSearch = this.value;
-      state.quotePage = 1;
-      renderQuotesList();
-    });
-
-    var filterBtns = document.querySelectorAll(".filter-btn");
-    for (var f = 0; f < filterBtns.length; f++) {
-      filterBtns[f].addEventListener("click", function () {
-        state.quoteFilter = this.getAttribute("data-filter");
-        state.quotePage = 1;
-        renderLoiHay();
-      });
-    }
-
-    document.getElementById("btn-quotes-more").addEventListener("click", function () {
-      state.quotePage++;
-      renderQuotesList();
-    });
-
-    document.getElementById("quotes-list").addEventListener("click", function (e) {
-      var btn = e.target.closest("button[data-action]");
-      if (!btn) return;
-      var action = btn.getAttribute("data-action");
-      var id = btn.getAttribute("data-id");
-
-      if (action === "toggle-expand") {
-        state.expandedQuotes[id] = !state.expandedQuotes[id];
-        renderQuotesList();
-        return;
-      }
-
-      if (action === "share-quote") {
-        var q = findQuoteById(id, btn.getAttribute("data-mine") === "1");
-        if (!q) return;
-        S.shareQuote(q).then(function (out) {
-          if (out.mode === "copied") showToast("Đã sao chép câu nói vào bộ nhớ tạm.");
-        }).catch(function () {
-          showToast("Không thể chia sẻ câu nói lúc này.");
-        });
-        return;
-      }
-
-      if (action === "toggle-hide") {
-        var idx = state.userData.hidden.indexOf(id);
-        if (idx >= 0) {
-          state.userData.hidden.splice(idx, 1);
-          showToast("Đã dùng lại câu này.");
-        } else {
-          state.userData.hidden.push(id);
-          showToast("Đã ẩn câu có sẵn này.");
-        }
-        S.saveUserData(state.userData).then(function () {
-          renderLoiHay();
-        });
-        return;
-      }
-
-      if (action === "delete-quote") {
-        var delKey = btn.getAttribute("data-del-key");
-        handleConfirmableDelete(delKey, function () {
-          state.userData.quotes = state.userData.quotes.filter(function (item) {
-            return item.id !== id;
-          });
-          S.saveUserData(state.userData).then(function () {
-            renderLoiHay();
-            showToast("Đã xóa 1 câu của bạn.");
-          });
-        });
-      }
-    });
-
-    // Màn Nơi xem
-    var radios = document.querySelectorAll('input[name="zone-mode"]');
-    for (var r = 0; r < radios.length; r++) {
-      radios[r].addEventListener("change", function () {
-        if (!this.checked) return;
-        state.zoneMode = this.value;
-        if (state.zoneMode === "iana" && !state.ianaZone) state.ianaZone = state.deviceZone;
-        handleZoneChanged();
-      });
-    }
-
-    document.getElementById("select-preset").addEventListener("change", function () {
-      state.presetIdx = parseInt(this.value, 10) || 0;
-      state.zoneMode = "preset";
-      handleZoneChanged();
-    });
-
-    document.getElementById("input-iana-search").addEventListener("input", function () {
-      populateIanaSelect(this.value);
-    });
-
-    document.getElementById("select-iana").addEventListener("change", function () {
-      if (!this.value) return;
-      state.ianaZone = this.value;
-      state.zoneMode = "iana";
-      handleZoneChanged();
-    });
-
-    document.getElementById("input-lon").addEventListener("change", function () {
-      var raw = this.value.trim();
-      if (!raw) {
-        state.customLon = null;
-      } else {
-        var v = parseFloat(raw);
-        if (isFinite(v) && v >= -180 && v <= 180) {
-          state.customLon = Math.round(v * 100) / 100;
-        }
-      }
-      syncStateToSettingsAndSave().then(renderAll);
-    });
-
-    document.getElementById("btn-lon-auto").addEventListener("click", function () {
-      state.customLon = null;
-      document.getElementById("input-lon").value = "";
-      syncStateToSettingsAndSave().then(renderAll);
-    });
-
-    document.getElementById("toggle-solar").addEventListener("change", function () {
-      state.solar = this.checked;
-      syncStateToSettingsAndSave().then(renderAll);
-    });
-
-    document.getElementById("diffs-list").addEventListener("click", function (e) {
-      var btn = e.target.closest(".diff-btn");
-      if (!btn) return;
-      var jd = parseInt(btn.getAttribute("data-jump-jd"), 10);
-      if (isFinite(jd)) {
-        selectDay(jd, true);
-        setView("lich");
-      }
-    });
-
-    // Kiểm tra qua nửa đêm & đổi múi giờ mỗi phút và khi quay lại app
-    setInterval(function () { refreshClockAndZone(false); }, 60000);
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) {
-        refreshClockAndZone(false);
-        if (shouldAutoOpenGreeting()) setView("loichao");
-      }
-    });
-    window.addEventListener("focus", function () { refreshClockAndZone(false); });
-
-    // Sự kiện Android: quay lại app & nút Back
-    var cap = window.Capacitor;
-    if (isNative() && cap.Plugins && cap.Plugins.App) {
-      cap.Plugins.App.addListener("appStateChange", function (s) {
-        if (s && s.isActive) {
-          refreshClockAndZone(false);
-          if (shouldAutoOpenGreeting()) setView("loichao");
-        }
-      });
-
-      cap.Plugins.App.addListener("backButton", function () {
-        if (state.view !== "lich") {
-          setView("lich");
-        } else {
-          cap.Plugins.App.exitApp();
-        }
-      });
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!A || !S || !I) {
-      document.getElementById("hero-lunar").textContent = "Lỗi: thiếu tệp mã nguồn của ứng dụng.";
-      return;
-    }
-
-    state.deviceZone = getDeviceZone();
-    state.ianaZone = state.deviceZone;
-    state.allZones = loadAllIanaZones();
-
-    Promise.all([S.loadBuiltinQuotes(), S.loadUserData()]).then(function (results) {
-      state.builtinQuotes = results[0];
-      state.userData = results[1];
-      applySettingsToState();
-      populatePresetSelect();
-      populateIanaSelect("");
-      setupNetwork();
-      setupEvents();
-      refreshClockAndZone(true);
-
-      if (shouldAutoOpenGreeting()) {
-        setView("loichao");
-      } else {
-        setView("lich");
-      }
-    });
-  });
-})();
+  function renderCaiDat() {
+    var set = state.userData.settings;
+    var native = isNative();
+
+    document.getElementById("notify-web-note").hidden = native;
+    document.getElementById("notify-perm-card").hidden = !native || state.notifyPerm === "granted";
+
+    document.getElementById("toggle-morning-on").checked = !!set.morning.on;
+    var
