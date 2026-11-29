@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Âm lịch ứng dụng</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main class="container">
+    <section class="moon-card" aria-label="Ngày âm hôm nay">
+      <p id="solar-date" class="solar-date"></p>
+      <h1 id="lunar-date" class="lunar-date">Đang tính âm lịch...</h1>
+      <p id="can-chi" class="can-chi"></p>
+      <p id="zone-label" class="zone-label"></p>
+    </section>
+
+    <section class="info-card">
+      <h2>Kiểm tra Bước 1</h2>
+      <p id="status-text" class="status-text">Đang khởi tạo bộ tính âm lịch...</p>
+    </section>
+  </main>
+
+  <script src="js/lunar-core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
