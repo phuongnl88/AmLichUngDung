@@ -1,5 +1,6 @@
-:root {
-  color-scheme: light dark;
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
   --bg: #f3f5f8;
   --card: #ffffff;
   --card-soft: #f8fafc;
@@ -24,7 +25,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  html:not([data-theme]),
+  html[data-theme="auto"] {
+    color-scheme: dark;
     --bg: #0c1118;
     --card: #151c26;
     --card-soft: #1b2431;
@@ -49,6 +52,31 @@
   }
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1118;
+  --card: #151c26;
+  --card-soft: #1b2431;
+  --text: #edf2f7;
+  --muted: #a4b1c2;
+  --border: #2a3545;
+  --accent: #60a5fa;
+  --accent-soft: #172a45;
+  --good: #6ee7b7;
+  --good-bg: #123228;
+  --warn: #fdba74;
+  --warn-bg: #352315;
+  --bad: #fca5a5;
+  --bad-bg: #381b1e;
+  --moon-bg-start: #081226;
+  --moon-bg-end: #152b54;
+  --moon-text: #f8fafc;
+  --moon-sub: #cbd5e1;
+  --moon-gold: #f7d97e;
+  --tabbar-bg: #121822;
+  --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+
 * { box-sizing: border-box; }
 html { font-size: 100%; -webkit-text-size-adjust: 100%; }
 
@@ -60,6 +88,7 @@ body {
   font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 1rem;
   line-height: 1.5;
+  overflow-wrap: break-word;
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -70,7 +99,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: max(14px, env(safe-area-inset-top)) 14px calc(88px + env(safe-area-inset-bottom));
+  padding: max(14px, env(safe-area-inset-top)) 14px calc(92px + env(safe-area-inset-bottom));
 }
 
 .tab-view { display: flex; flex-direction: column; gap: 14px; }
@@ -130,8 +159,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .moon-card-compact { padding: 18px; }
 .greeting-hero { padding: 22px 18px 18px; }
-.moon-card-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.moon-card-info { min-width: 0; flex: 1 1 auto; }
+.moon-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.moon-card-info { min-width: 0; flex: 1 1 200px; }
 .greet-heading { margin: 0 0 6px; font-size: 1.1rem; font-weight: 700; color: var(--moon-text); }
 .hero-zone { margin: 0 0 4px; font-size: 0.875rem; color: var(--moon-sub); word-break: break-word; }
 .hero-solar { margin: 0 0 6px; font-size: 0.95rem; color: var(--moon-sub); }
@@ -139,8 +168,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .greet-lunar { margin: 0 0 8px; font-size: 1.7rem; font-weight: 700; line-height: 1.25; color: var(--moon-gold); }
 .hero-lunar-sm { margin: 4px 0 6px; font-size: 1.35rem; font-weight: 700; line-height: 1.3; color: var(--moon-gold); }
 .hero-canchi { margin: 0; font-size: 0.92rem; color: var(--moon-text); line-height: 1.45; }
-.greet-weather { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.16); font-size: 0.92rem; color: var(--moon-sub); line-height: 1.45; }
-.greet-weather[hidden] { display: none; }
 .hero-action-top { margin-top: 12px; }
 
 .btn-hero-light {
@@ -159,7 +186,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .moon-visual-wrap { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .moon-svg { width: 68px; height: 68px; }
 .moon-svg svg { width: 100%; height: 100%; display: block; }
-.moon-caption { margin: 0; font-size: 0.875rem; color: var(--moon-sub); text-align: center; max-width: 96px; line-height: 1.25; }
+.moon-caption { margin: 0; font-size: 0.875rem; color: var(--moon-sub); text-align: center; max-width: 112px; line-height: 1.25; }
 
 .hero-vn-diff {
   margin: 12px 0 0;
@@ -169,92 +196,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   color: var(--moon-gold);
   font-size: 0.9rem;
   line-height: 1.4;
-}
-
-/* ===== Thẻ Thời tiết ===== */
-.weather-now {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-}
-
-.weather-now-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.weather-icon {
-  font-size: 2rem;
-  line-height: 1;
-}
-
-.weather-temp {
-  font-size: 1.85rem;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.weather-now-meta {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-
-.weather-desc {
-  margin: 0;
-  font-size: 0.98rem;
-  font-weight: 600;
-}
-
-.weather-sub {
-  margin: 2px 0 0;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.weather-forecast {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
-}
-
-.weather-day {
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--card-soft);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.weather-day-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.weather-day-temp {
-  font-size: 0.92rem;
-  font-weight: 600;
-}
-
-.weather-day-rain {
-  font-size: 0.875rem;
-  color: var(--muted);
-  line-height: 1.35;
-}
-
-.weather-attr {
-  margin: 10px 0 0;
-  font-size: 0.875rem;
-  color: var(--muted);
 }
 
 /* ===== Màn hình Lời chào & nút bấm ===== */
@@ -308,6 +249,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-align: center;
 }
 .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+.link-btn { text-decoration: none; }
 
 .btn-outline-full {
   width: 100%;
@@ -406,6 +348,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card-title { margin: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.3; }
 .card-sub { margin: 4px 0 0; font-size: 0.875rem; color: var(--muted); }
 .muted-text { margin: 8px 0 0; font-size: 0.95rem; color: var(--muted); }
+.about-meta { margin: 10px 0 6px; font-size: 0.95rem; }
 
 /* ===== Nhãn (Badge) ===== */
 .badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -480,7 +423,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cal-cell {
   min-width: 0;
   min-height: 52px;
-  padding: 4px 2px;
+  padding: 4px 1px;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
@@ -603,4 +546,58 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .switch-text small { font-size: 0.875rem; color: var(--muted); }
 .switch-input { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--accent); }
 
-.compare-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--card-soft);
+.compare-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--card-soft); border: 1px solid var(--border); font-size: 0.95rem; line-height: 1.5; }
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  z-index: 30;
+  max-width: calc(100% - 28px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #111827;
+  color: #f9fafb;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  text-align: center;
+}
+.toast[hidden] { display: none; }
+
+/* ===== Thanh tab dưới cùng ===== */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--tabbar-bg);
+  border-top: 1px solid var(--border);
+  padding: 4px 6px max(6px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tab-btn {
+  min-width: 48px;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  text-align: center;
+}
+.tab-btn.active { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.tab-icon { font-size: 1.15rem; line-height: 1; }
+.tab-label { font-size: 0.875rem; line-height: 1.15; }
