@@ -5,6 +5,7 @@
   var S = window.AmLichStorage;
   var I = window.AmLichImport;
   var N = window.AmLichNotify;
+  var W = window.AmLichWeather;
   var LACVIET_URL = "https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
   var ONBOARD_KEY = "amlich_onboarded_v1";
@@ -30,6 +31,8 @@
 
     builtinQuotes: [],
     userData: null,
+    weatherCache: null,
+    weatherLoading: false,
     quoteShift: 0,
     quoteFilter: "all",
     quoteSearch: "",
@@ -114,39 +117,4 @@
 
   function showToast(msg) {
     var el = byId("toast");
-    if (!el) return;
-    el.textContent = msg;
-    el.hidden = false;
-    if (state.toastTimer) clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(function () { el.hidden = true; }, 2800);
-  }
-
-  function setBanner(id, msg, kind) {
-    var el = byId(id);
-    if (!el) return;
-    if (!msg) {
-      el.hidden = true;
-      el.textContent = "";
-      el.className = "notice-banner";
-      return;
-    }
-    el.textContent = msg;
-    el.className = "notice-banner" + (kind === "ok" ? " is-ok" : kind === "error" ? " is-error" : "");
-    el.hidden = false;
-  }
-
-  function getDeviceZone() {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
-    } catch (e) {
-      return "Asia/Ho_Chi_Minh";
-    }
-  }
-
-  function loadAllIanaZones() {
-    if (typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
-      try {
-        var list = Intl.supportedValuesOf("timeZone");
-        if (list && list.length) return list;
-      } catch (e) {}
-    }
+    if (!el
