@@ -1049,14 +1049,14 @@
 
     setInterval(function () { refreshClockAndZone(false, false); }, 60000);
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) { refreshClockAndZone(false, true); if (shouldAutoOpenGreeting()) setView("loichao"); }
+      if (!document.hidden) { refreshClockAndZone(false, false); if (shouldAutoOpenGreeting()) setView("loichao"); }
     });
     window.addEventListener("focus", function () { refreshClockAndZone(false, false); });
 
     var cap = window.Capacitor;
     if (isNative() && cap.Plugins && cap.Plugins.App) {
       cap.Plugins.App.addListener("appStateChange", function (s) {
-        if (s && s.isActive) { refreshClockAndZone(false, true); if (shouldAutoOpenGreeting()) setView("loichao"); }
+        if (s && s.isActive) { refreshClockAndZone(false, false); if (shouldAutoOpenGreeting()) setView("loichao"); }
       });
       cap.Plugins.App.addListener("backButton", function () {
         var onboard = byId("onboarding-overlay");
