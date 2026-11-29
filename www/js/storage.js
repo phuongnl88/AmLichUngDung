@@ -1,31 +1,27 @@
 (function (root) {
   "use strict";
 
-  var DATA_FILE = "user-data.json";
-  var TMP_FILE = "user-data.tmp.json";
+  var USER_DATA_FILE = "user-data.json";
+  var USER_DATA_TMP = "user-data.json.tmp";
   var IDB_NAME = "AmLichUngDungDB";
   var IDB_STORE = "kv";
   var IDB_KEY = "user-data";
+  var FALLBACK_LS_KEY = "amlich_user_data_v1";
   var LEGACY_STEP2_KEY = "amlich_step2_place_v1";
 
-  var writeChain = Promise.resolve();
+  var saveQueue = Promise.resolve();
 
   function isNative() {
     var cap = root.Capacitor;
     return !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   }
 
-  function getFs() {
+  function getPlugin(name) {
     var cap = root.Capacitor;
-    return cap && cap.Plugins ? cap.Plugins.Filesystem : null;
+    return cap && cap.Plugins ? cap.Plugins[name] : null;
   }
 
-  function getShare() {
-    var cap = root.Capacitor;
-    return cap && cap.Plugins ? cap.Plugins.Share : null;
-  }
-
-  function defaultData() {
+  function defaultUserData() {
     return {
       version: 1,
       quotes: [],
@@ -44,81 +40,82 @@
   }
 
   function normalizeUserData(raw) {
-    var def = defaultData();
-    if (!raw || typeof raw !== "object") return def;
+    var base = defaultUserData();
+    if (!raw || typeof raw !== "object") return base;
 
-    var quotes = [];
     if (Array.isArray(raw.quotes)) {
-      for (var i = 0; i < raw.quotes.length; i++) {
-        var q = raw.quotes[i];
-        if (!q || typeof q !== "object") continue;
-        var text = String(q.text == null ? "" : q.text).trim();
-        if (!text) continue;
-        quotes.push({
-          id: typeof q.id === "string" && q.id ? q.id : "u-" + Date.now() + "-" + i,
-          text: text,
-          author: String(q.author == null ? "" : q.author).trim(),
-          source: String(q.source == null ? "" : q.source).trim(),
-          createdAt: typeof q.createdAt === "number" && isFinite(q.createdAt) ? q.createdAt : Date.now()
+      base.quotes = raw.quotes
+        .filter(function (q) { return q && typeof q.text === "string" && q.text.trim(); })
+        .map(function (q, idx) {
+          return {
+            id: typeof q.id === "string" && q.id ? q.id : "u-" + Date.now() + "-" + idx,
+            text: q.text.trim(),
+            author: typeof q.author === "string" ? q.author.trim() : "",
+            source: typeof q.source === "string" ? q.source.trim() : "",
+            createdAt: typeof q.createdAt === "number" && isFinite(q.createdAt) ? q.createdAt : Date.now()
+          };
         });
-      }
     }
 
-    var hiddenSet = {};
-    var hidden = [];
     if (Array.isArray(raw.hidden)) {
-      for (var h = 0; h < raw.hidden.length; h++) {
-        var hid = String(raw.hidden[h] || "").trim();
-        if (hid && !hiddenSet[hid]) {
-          hiddenSet[hid] = true;
-          hidden.push(hid);
-        }
+      var seenHidden = {};
+      base.hidden = raw.hidden.filter(function (id) {
+        if (typeof id !== "string" || !id || seenHidden[id]) return false;
+        seenHidden[id] = true;
+        return true;
+      });
+    }
+
+    base.onlyMine = !!raw.onlyMine;
+
+    var s = raw.settings && typeof raw.settings === "object" ? raw.settings : {};
+    if (typeof s.zone === "string" && s.zone) base.settings.zone = s.zone;
+    if (typeof s.lon === "number" && isFinite(s.lon)) base.settings.lon = s.lon;
+    base.settings.solar = !!s.solar;
+
+    if (s.morning && typeof s.morning === "object") {
+      base.settings.morning.on = s.morning.on !== false;
+      if (typeof s.morning.time === "string" && /^\d{2}:\d{2}$/.test(s.morning.time)) {
+        base.settings.morning.time = s.morning.time;
       }
     }
 
-    var rs = raw.settings && typeof raw.settings === "object" ? raw.settings : {};
-    var morning = rs.morning && typeof rs.morning === "object" ? rs.morning : {};
-    var remind = rs.remind && typeof rs.remind === "object" ? rs.remind : {};
-    var weather = rs.weather && typeof rs.weather === "object" ? rs.weather : {};
-
-    var chayVal = remind.chay === "luc" || remind.chay === "thap" ? remind.chay : "off";
-    var themeVal = rs.theme === "light" || rs.theme === "dark" ? rs.theme : "auto";
-
-    return {
-      version: 1,
-      quotes: quotes,
-      hidden: hidden,
-      onlyMine: !!raw.onlyMine,
-      settings: {
-        zone: typeof rs.zone === "string" && rs.zone ? rs.zone : "auto",
-        lon: typeof rs.lon === "number" && isFinite(rs.lon) ? rs.lon : null,
-        solar: !!rs.solar,
-        morning: {
-          on: morning.on !== false,
-          time: typeof morning.time === "string" && /^\d{2}:\d{2}$/.test(morning.time) ? morning.time : "04:30"
-        },
-        remind: {
-          time: typeof remind.time === "string" && /^\d{2}:\d{2}$/.test(remind.time) ? remind.time : "20:00",
-          mung1: remind.mung1 !== false,
-          ram: remind.ram !== false,
-          chay: chayVal
-        },
-        weather: {
-          on: weather.on !== false,
-          place: typeof weather.place === "string" && weather.place ? weather.place : "zone",
-          lat: typeof weather.lat === "number" && isFinite(weather.lat) ? weather.lat : null,
-          lon: typeof weather.lon === "number" && isFinite(weather.lon) ? weather.lon : null
-        },
-        theme: themeVal
+    if (s.remind && typeof s.remind === "object") {
+      if (typeof s.remind.time === "string" && /^\d{2}:\d{2}$/.test(s.remind.time)) {
+        base.settings.remind.time = s.remind.time;
       }
-    };
+      base.settings.remind.mung1 = s.remind.mung1 !== false;
+      base.settings.remind.ram = s.remind.ram !== false;
+      if (s.remind.chay === "off" || s.remind.chay === "luc" || s.remind.chay === "thap") {
+        base.settings.remind.chay = s.remind.chay;
+      }
+    }
+
+    if (s.weather && typeof s.weather === "object") {
+      base.settings.weather.on = s.weather.on !== false;
+      if (typeof s.weather.place === "string" && s.weather.place) {
+        base.settings.weather.place = s.weather.place;
+      }
+      if (typeof s.weather.lat === "number" && isFinite(s.weather.lat)) {
+        base.settings.weather.lat = s.weather.lat;
+      }
+      if (typeof s.weather.lon === "number" && isFinite(s.weather.lon)) {
+        base.settings.weather.lon = s.weather.lon;
+      }
+    }
+
+    if (s.theme === "auto" || s.theme === "light" || s.theme === "dark") {
+      base.settings.theme = s.theme;
+    }
+
+    return base;
   }
 
-  /* ===================== IndexedDB (máy tính / web) ===================== */
-  function openIdb() {
+  /* ===================== IndexedDB cho bản máy tính ===================== */
+  function openIDB() {
     return new Promise(function (resolve, reject) {
       if (typeof indexedDB === "undefined") {
-        reject(new Error("IndexedDB không khả dụng"));
+        reject(new Error("No IndexedDB"));
         return;
       }
       var req = indexedDB.open(IDB_NAME, 1);
@@ -129,12 +126,12 @@
         }
       };
       req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error || new Error("Không mở được IndexedDB")); };
+      req.onerror = function () { reject(req.error || new Error("IDB open failed")); };
     });
   }
 
   function idbGet(key) {
-    return openIdb().then(function (db) {
+    return openIDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(IDB_STORE, "readonly");
         var req = tx.objectStore(IDB_STORE).get(key);
@@ -146,7 +143,7 @@
   }
 
   function idbSet(key, val) {
-    return openIdb().then(function (db) {
+    return openIDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).put(val, key);
@@ -156,134 +153,135 @@
     });
   }
 
-  /* ===================== Đọc / Ghi user-data.json ===================== */
-  function readNativeUserData() {
-    var fs = getFs();
-    if (!fs) return Promise.resolve(null);
-    return fs.readFile({ path: DATA_FILE, directory: "DATA", encoding: "utf8" })
-      .then(function (res) {
-        if (!res || !res.data) return null;
-        return JSON.parse(res.data);
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
-  function writeNativeUserData(jsonStr) {
-    var fs = getFs();
-    if (!fs) return Promise.resolve();
-    // Ghi ra file tạm rồi đổi tên để tránh hỏng dữ liệu khi mất điện giữa chừng
-    return fs.writeFile({
-      path: TMP_FILE,
-      data: jsonStr,
-      directory: "DATA",
-      encoding: "utf8"
-    }).then(function () {
-      return fs.rename({
-        from: TMP_FILE,
-        to: DATA_FILE,
-        directory: "DATA"
-      });
-    });
-  }
-
-  function migrateLegacyStep2(data) {
-    try {
-      var raw = localStorage.getItem(LEGACY_STEP2_KEY);
-      if (!raw) return false;
-      var old = JSON.parse(raw);
-      var A = root.AmLich;
-      if (old.zoneMode === "preset" && A && typeof old.presetIdx === "number" && A.PRESETS[old.presetIdx]) {
-        data.settings.zone = "preset:" + A.PRESETS[old.presetIdx][1];
-      } else if (old.zoneMode === "iana" && typeof old.ianaZone === "string" && old.ianaZone) {
-        data.settings.zone = old.ianaZone;
-      } else {
-        data.settings.zone = "auto";
-      }
-      data.settings.lon = typeof old.customLon === "number" && isFinite(old.customLon) ? old.customLon : null;
-      data.settings.solar = !!old.solar;
-      localStorage.removeItem(LEGACY_STEP2_KEY);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function loadUserData() {
-    var loader = isNative()
-      ? readNativeUserData()
-      : idbGet(IDB_KEY).catch(function () {
-          try {
-            var s = localStorage.getItem(IDB_KEY);
-            return s ? JSON.parse(s) : null;
-          } catch (e) {
-            return null;
-          }
-        });
-
-    return loader.then(function (raw) {
-      var existed = raw !== null && raw !== undefined;
-      var data = normalizeUserData(raw);
-      if (!existed) {
-        var migrated = migrateLegacyStep2(data);
-        if (migrated) {
-          return saveUserData(data).then(function () { return data; });
-        }
-      }
-      return data;
-    });
-  }
-
-  function saveUserData(data) {
-    var clean = normalizeUserData(data);
-    var jsonStr = JSON.stringify(clean, null, 2);
-
-    writeChain = writeChain.then(function () {
-      if (isNative()) {
-        return writeNativeUserData(jsonStr);
-      }
-      return idbSet(IDB_KEY, clean).catch(function () {
-        try {
-          localStorage.setItem(IDB_KEY, jsonStr);
-        } catch (e) {}
-      });
-    });
-
-    return writeChain.then(function () { return clean; });
-  }
-
-  /* ===================== Đọc kho câu có sẵn ===================== */
+  /* ===================== Đọc kho câu có sẵn & dữ liệu người dùng ===================== */
   function loadBuiltinQuotes() {
     return fetch("data/quotes.json")
       .then(function (res) {
-        if (!res.ok) return [];
+        if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       })
-      .then(function (list) {
-        if (!Array.isArray(list)) return [];
-        return list.filter(function (q) {
-          return q && typeof q.id === "string" && typeof q.text === "string" && q.text.trim();
-        }).map(function (q) {
-          return {
-            id: q.id,
-            text: q.text.trim(),
-            author: String(q.author == null ? "" : q.author).trim()
-          };
-        });
+      .then(function (arr) {
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter(function (q) { return q && typeof q.text === "string" && q.text.trim(); })
+          .map(function (q, idx) {
+            return {
+              id: typeof q.id === "string" && q.id ? q.id : "b" + (idx + 1),
+              text: q.text.trim(),
+              author: typeof q.author === "string" ? q.author.trim() : ""
+            };
+          });
       })
       .catch(function () {
         return [];
       });
   }
 
-  /* ===================== Chia sẻ & Sao lưu / Khôi phục ===================== */
-  function formatQuoteForShare(quote) {
-    if (!quote) return "";
-    return quote.author ? quote.text + "\n— " + quote.author : quote.text;
+  function tryMigrateLegacyStep2(data) {
+    try {
+      var raw = localStorage.getItem(LEGACY_STEP2_KEY);
+      if (!raw) return data;
+      var old = JSON.parse(raw);
+      var A = root.AmLich;
+      if (old.zoneMode === "preset" && A && A.PRESETS && A.PRESETS[old.presetIdx]) {
+        data.settings.zone = "preset:" + A.PRESETS[old.presetIdx][1];
+      } else if (old.zoneMode === "iana" && old.ianaZone) {
+        data.settings.zone = old.ianaZone;
+      } else {
+        data.settings.zone = "auto";
+      }
+      if (typeof old.customLon === "number" && isFinite(old.customLon)) {
+        data.settings.lon = old.customLon;
+      }
+      data.settings.solar = !!old.solar;
+      localStorage.removeItem(LEGACY_STEP2_KEY);
+    } catch (e) {}
+    return data;
   }
 
-  function copyTextToClipboard(text) {
+  function loadUserData() {
+    if (isNative()) {
+      var Filesystem = getPlugin("Filesystem");
+      if (Filesystem) {
+        return Filesystem.readFile({
+          path: USER_DATA_FILE,
+          directory: "DATA",
+          encoding: "utf8"
+        })
+          .then(function (res) {
+            return normalizeUserData(JSON.parse(res.data));
+          })
+          .catch(function () {
+            return tryMigrateLegacyStep2(defaultUserData());
+          });
+      }
+    }
+
+    return idbGet(IDB_KEY)
+      .then(function (val) {
+        if (val) return normalizeUserData(typeof val === "string" ? JSON.parse(val) : val);
+        var ls = localStorage.getItem(FALLBACK_LS_KEY);
+        if (ls) return normalizeUserData(JSON.parse(ls));
+        return tryMigrateLegacyStep2(defaultUserData());
+      })
+      .catch(function () {
+        try {
+          var ls = localStorage.getItem(FALLBACK_LS_KEY);
+          if (ls) return normalizeUserData(JSON.parse(ls));
+        } catch (e) {}
+        return tryMigrateLegacyStep2(defaultUserData());
+      });
+  }
+
+  function writeUserDataNow(data) {
+    var normalized = normalizeUserData(data);
+    var json = JSON.stringify(normalized);
+
+    if (isNative()) {
+      var Filesystem = getPlugin("Filesystem");
+      if (Filesystem) {
+        return Filesystem.writeFile({
+          path: USER_DATA_TMP,
+          data: json,
+          directory: "DATA",
+          encoding: "utf8"
+        })
+          .then(function () {
+            return Filesystem.rename({
+              from: USER_DATA_TMP,
+              to: USER_DATA_FILE,
+              directory: "DATA",
+              toDirectory: "DATA"
+            });
+          })
+          .catch(function () {
+            return Filesystem.writeFile({
+              path: USER_DATA_FILE,
+              data: json,
+              directory: "DATA",
+              encoding: "utf8"
+            });
+          });
+      }
+    }
+
+    return idbSet(IDB_KEY, normalized).catch(function () {
+      try {
+        localStorage.setItem(FALLBACK_LS_KEY, json);
+      } catch (e) {}
+    });
+  }
+
+  function saveUserData(data) {
+    var snapshot = JSON.parse(JSON.stringify(data));
+    saveQueue = saveQueue
+      .catch(function () {})
+      .then(function () { return writeUserDataNow(snapshot); });
+    return saveQueue;
+  }
+
+  /* ===================== Chia sẻ, Sao lưu và Khôi phục ===================== */
+  function copyTextFallback(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       return navigator.clipboard.writeText(text);
     }
@@ -306,72 +304,74 @@
   }
 
   function shareQuote(quote) {
-    var text = formatQuoteForShare(quote);
-    if (!text) return Promise.resolve({ mode: "empty" });
+    var text = quote.author ? quote.text + "\n— " + quote.author : quote.text;
 
-    var sharePlugin = getShare();
-    if (isNative() && sharePlugin) {
-      return sharePlugin.share({
-        text: text,
-        dialogTitle: "Chia sẻ lời hay"
-      }).then(function () {
-        return { mode: "shared" };
-      });
+    if (isNative()) {
+      var Share = getPlugin("Share");
+      if (Share) {
+        return Share.share({
+          title: "Âm lịch ứng dụng",
+          text: text
+        }).then(function () {
+          return { mode: "shared" };
+        });
+      }
     }
 
-    if (navigator.share) {
-      return navigator.share({ text: text }).then(function () {
-        return { mode: "shared" };
-      }).catch(function (err) {
-        if (err && err.name === "AbortError") return { mode: "cancelled" };
-        return copyTextToClipboard(text).then(function () { return { mode: "copied" }; });
-      });
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      return navigator.share({ text: text })
+        .then(function () { return { mode: "shared" }; })
+        .catch(function (err) {
+          if (err && err.name === "AbortError") return { mode: "cancelled" };
+          return copyTextFallback(text).then(function () { return { mode: "copied" }; });
+        });
     }
 
-    return copyTextToClipboard(text).then(function () {
-      return { mode: "copied" };
-    });
+    return copyTextFallback(text).then(function () { return { mode: "copied" }; });
   }
 
-  function exportBackup(userData, dateSd) {
-    var A = root.AmLich;
-    var yyyy = dateSd[2];
-    var mm = A ? A.pad(dateSd[1]) : String(dateSd[1]);
-    var dd = A ? A.pad(dateSd[0]) : String(dateSd[0]);
-    var filename = "amlich-saoluu-" + yyyy + "-" + mm + "-" + dd + ".json";
-    var jsonStr = JSON.stringify(normalizeUserData(userData), null, 2);
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
 
-    var fs = getFs();
-    var sharePlugin = getShare();
+  function exportBackup(userData, sd) {
+    var filename = "amlich-saoluu-" + sd[2] + "-" + pad2(sd[1]) + "-" + pad2(sd[0]) + ".json";
+    var json = JSON.stringify(normalizeUserData(userData), null, 2);
 
-    if (isNative() && fs && sharePlugin) {
-      return fs.writeFile({
-        path: filename,
-        data: jsonStr,
-        directory: "CACHE",
-        encoding: "utf8"
-      }).then(function () {
-        return fs.getUri({ path: filename, directory: "CACHE" });
-      }).then(function (uriRes) {
-        return sharePlugin.share({
-          title: filename,
-          text: "Bản sao lưu Âm lịch ứng dụng (" + dd + "/" + mm + "/" + yyyy + ")",
-          files: [uriRes.uri],
-          dialogTitle: "Lưu file sao lưu"
-        }).catch(function () {
-          return sharePlugin.share({
-            title: filename,
-            url: uriRes.uri,
-            dialogTitle: "Lưu file sao lưu"
+    if (isNative()) {
+      var Filesystem = getPlugin("Filesystem");
+      var Share = getPlugin("Share");
+      if (Filesystem && Share) {
+        return Filesystem.writeFile({
+          path: filename,
+          data: json,
+          directory: "CACHE",
+          encoding: "utf8"
+        })
+          .then(function () {
+            return Filesystem.getUri({
+              path: filename,
+              directory: "CACHE"
+            });
+          })
+          .then(function (uriRes) {
+            return Share.share({
+              title: "Sao lưu Âm lịch ứng dụng",
+              files: [uriRes.uri]
+            }).catch(function () {
+              return Share.share({
+                title: "Sao lưu Âm lịch ứng dụng",
+                url: uriRes.uri
+              });
+            });
+          })
+          .then(function () {
+            return { mode: "shared", filename: filename };
           });
-        });
-      }).then(function () {
-        return { mode: "shared", filename: filename };
-      });
+      }
     }
 
-    // Máy tính / trình duyệt: tải file JSON về máy
-    var blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    var blob = new Blob([json], { type: "application/json;charset=utf-8" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
@@ -379,99 +379,92 @@
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     return Promise.resolve({ mode: "downloaded", filename: filename });
   }
 
-  function parseAndValidateBackup(jsonText) {
-    var obj;
+  function parseAndValidateBackup(txt) {
+    var parsed;
     try {
-      obj = JSON.parse(jsonText);
+      parsed = JSON.parse(String(txt || "").replace(/^\uFEFF/, ""));
     } catch (e) {
       return { ok: false, error: "File không phải định dạng JSON hợp lệ." };
     }
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
-      return { ok: false, error: "File sao lưu không đúng cấu trúc của Âm lịch ứng dụng." };
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, error: "File sao lưu không đúng định dạng của Âm lịch ứng dụng." };
     }
-    if (!Array.isArray(obj.quotes) || !Array.isArray(obj.hidden)) {
-      return { ok: false, error: "File sao lưu thiếu danh sách câu hoặc danh sách câu ẩn." };
+    if (!Array.isArray(parsed.quotes) || !Array.isArray(parsed.hidden)) {
+      return { ok: false, error: "File sao lưu thiếu dữ liệu kho câu (quotes/hidden)." };
     }
-    for (var i = 0; i < obj.quotes.length; i++) {
-      var q = obj.quotes[i];
-      if (!q || typeof q !== "object" || typeof q.text !== "string") {
-        return { ok: false, error: "Có mục câu nói bị sai định dạng trong file sao lưu." };
+
+    for (var i = 0; i < parsed.quotes.length; i++) {
+      var q = parsed.quotes[i];
+      if (!q || typeof q.text !== "string") {
+        return { ok: false, error: "Có mục câu nói bị lỗi định dạng trong file sao lưu." };
       }
     }
-    return { ok: true, data: obj };
+
+    return { ok: true, data: parsed };
   }
 
-  function mergeBackup(currentData, builtinQuotes, backupObj) {
-    var existing = new Set();
+  function mergeBackup(currentData, builtinQuotes, backupData) {
+    var next = normalizeUserData(JSON.parse(JSON.stringify(currentData)));
+    var existingTexts = new Set();
+    var existingIds = new Set();
     var i;
-    for (i = 0; i < builtinQuotes.length; i++) {
-      existing.add(builtinQuotes[i].text.trim());
-    }
-    for (i = 0; i < currentData.quotes.length; i++) {
-      existing.add(currentData.quotes[i].text.trim());
-    }
 
-    var usedIds = new Set();
-    for (i = 0; i < currentData.quotes.length; i++) {
-      usedIds.add(currentData.quotes[i].id);
+    for (i = 0; i < builtinQuotes.length; i++) {
+      existingTexts.add(String(builtinQuotes[i].text || "").trim());
+    }
+    for (i = 0; i < next.quotes.length; i++) {
+      existingTexts.add(String(next.quotes[i].text || "").trim());
+      existingIds.add(next.quotes[i].id);
     }
 
     var added = 0;
     var duplicates = 0;
     var now = Date.now();
-    var newQuotes = currentData.quotes.slice();
 
-    for (i = 0; i < backupObj.quotes.length; i++) {
-      var q = backupObj.quotes[i];
-      var text = String(q.text || "").trim();
+    for (i = 0; i < backupData.quotes.length; i++) {
+      var item = backupData.quotes[i];
+      var text = String(item.text || "").trim();
       if (!text) continue;
-      if (existing.has(text)) {
+
+      if (existingTexts.has(text)) {
         duplicates++;
         continue;
       }
-      existing.add(text);
-      var id = typeof q.id === "string" && q.id && !usedIds.has(q.id)
-        ? q.id
-        : "u-" + (now + i) + "-" + Math.floor(Math.random() * 1000);
-      usedIds.add(id);
 
-      newQuotes.push({
+      var id = typeof item.id === "string" && item.id && !existingIds.has(item.id)
+        ? item.id
+        : "u-" + now + "-r" + i;
+
+      existingTexts.add(text);
+      existingIds.add(id);
+      next.quotes.push({
         id: id,
         text: text,
-        author: String(q.author == null ? "" : q.author).trim(),
-        source: String(q.source == null ? "" : q.source).trim(),
-        createdAt: typeof q.createdAt === "number" && isFinite(q.createdAt) ? q.createdAt : now
+        author: typeof item.author === "string" ? item.author.trim() : "",
+        source: typeof item.source === "string" ? item.source.trim() : "",
+        createdAt: typeof item.createdAt === "number" && isFinite(item.createdAt) ? item.createdAt : now
       });
       added++;
     }
 
-    var builtinIds = new Set();
-    for (i = 0; i < builtinQuotes.length; i++) builtinIds.add(builtinQuotes[i].id);
-
-    var hiddenSet = new Set(currentData.hidden);
+    var hiddenSet = new Set(next.hidden);
     var hiddenAdded = 0;
-    for (i = 0; i < backupObj.hidden.length; i++) {
-      var hid = String(backupObj.hidden[i] || "").trim();
-      if (hid && !hiddenSet.has(hid) && (builtinIds.size === 0 || builtinIds.has(hid))) {
+    for (i = 0; i < backupData.hidden.length; i++) {
+      var hid = backupData.hidden[i];
+      if (typeof hid === "string" && hid && !hiddenSet.has(hid)) {
         hiddenSet.add(hid);
+        next.hidden.push(hid);
         hiddenAdded++;
       }
     }
 
-    var merged = normalizeUserData({
-      version: 1,
-      quotes: newQuotes,
-      hidden: Array.from(hiddenSet),
-      onlyMine: currentData.onlyMine,
-      settings: currentData.settings
-    });
-
     return {
-      data: merged,
+      data: next,
       added: added,
       duplicates: duplicates,
       hiddenAdded: hiddenAdded
@@ -479,12 +472,10 @@
   }
 
   root.AmLichStorage = {
-    defaultData: defaultData,
-    normalizeUserData: normalizeUserData,
+    defaultUserData: defaultUserData,
+    loadBuiltinQuotes: loadBuiltinQuotes,
     loadUserData: loadUserData,
     saveUserData: saveUserData,
-    loadBuiltinQuotes: loadBuiltinQuotes,
-    formatQuoteForShare: formatQuoteForShare,
     shareQuote: shareQuote,
     exportBackup: exportBackup,
     parseAndValidateBackup: parseAndValidateBackup,
