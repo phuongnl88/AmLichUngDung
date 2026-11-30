@@ -6,6 +6,8 @@
   var MORNING_DAYS = 14;
   var REMIND_DAYS = 60;
   var MAX_PENDING = 100;
+  var SAME_DAY_HOUR = 7;
+  var SAME_DAY_MIN = 0;
 
   var channelsReady = false;
   var listenerAttached = false;
@@ -30,7 +32,6 @@
     return { h: hh, m: mm };
   }
 
-  // Đổi ngày [d, m, y] và giờ HH:MM theo múi giờ zone sang đối tượng Date (đúng cả ngày chuyển DST)
   function localDateTimeToDate(sd, hh, mm, zone) {
     var A = root.AmLich;
     var guess = Date.UTC(sd[2], sd[1] - 1, sd[0], hh, mm, 0, 0);
@@ -41,7 +42,52 @@
     return new Date(utc);
   }
 
-  function describeTargetDay(info, remindCfg) {
+  /* ===================== 1. Khớp ngày giỗ / sự kiện âm lịch ===================== */
+  function getEventsOnDay(jd, zone, events) {
+    var A = root.AmLich;
+    if (!A || !Array.isArray(events) || !events.length) return [];
+
+    var info = A.dayInfo(jd, zone);
+    var L = info.L;
+    // Ngày giỗ tính theo tháng chính, không lặp lại vào tháng nhuận
+    if (L.leap) return [];
+
+    var isShortMonth29 = null;
+    var matches = [];
+
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i];
+      if (!ev || ev.month !== L.month) continue;
+
+      if (ev.day === L.day) {
+        matches.push({ event: ev, shortMonthAdjusted: false });
+      } else if (ev.day === 30 && L.day === 29) {
+        if (isShortMonth29 === null) {
+          var nextInfo = A.dayInfo(jd + 1, zone);
+          isShortMonth29 = !!(nextInfo && nextInfo.L && nextInfo.L.day === 1);
+        }
+        if (isShortMonth29) {
+          matches.push({ event: ev, shortMonthAdjusted: true });
+        }
+      }
+    }
+    return matches;
+  }
+
+  function formatEventLabel(match, info, includeSolar) {
+    var A = root.AmLich;
+    var ev = match.event;
+    var lunarText = ev.day + "/" + A.lunarMonthName(ev.month) + " âm";
+    if (match.shortMonthAdjusted) lunarText += ", tháng thiếu";
+    var out = ev.title + " (" + lunarText;
+    if (includeSolar && info) {
+      out += " · " + info.thu + " " + info.sd[0] + "/" + info.sd[1];
+    }
+    out += ")";
+    return out;
+  }
+
+  function describeStandardDay(info, remindCfg, includeSolar) {
     var A = root.AmLich;
     if (!remindCfg) return null;
 
@@ -63,39 +109,111 @@
       base = "ngày chay (" + A.lunarLabel(info.L, false) + ")";
     }
 
-    return base + " (" + info.thu + " " + info.sd[0] + "/" + info.sd[1] + ")";
+    if (includeSolar) {
+      base += " (" + info.thu + " " + info.sd[0] + "/" + info.sd[1] + ")";
+    }
+    return base;
   }
 
-  // Tạo nội dung nhắc trên ngày triggerJd (gộp chung nếu ngày mai và 2 ngày nữa cùng là ngày đáng nhớ)
-  function buildReminderForTriggerDay(triggerJd, zone, remindCfg) {
+  /* ===================== 2. Tạo dòng hiển thị CHÍNH NGÀY & NHẮC TRƯỚC ===================== */
+  function buildTodayHighlights(jd, zone, remindCfg, events) {
     var A = root.AmLich;
     if (!A || !remindCfg) return null;
-    if (!remindCfg.mung1 && !remindCfg.ram && remindCfg.chay === "off") return null;
 
+    var info = A.dayInfo(jd, zone);
     var lines = [];
-    var firstTargetJd = null;
 
-    var info1 = A.dayInfo(triggerJd + 1, zone);
-    var desc1 = describeTargetDay(info1, remindCfg);
-    if (desc1) {
-      lines.push("Ngày mai là " + desc1);
-      firstTargetJd = triggerJd + 1;
+    if (remindCfg.events !== false && Array.isArray(events) && events.length) {
+      var evMatches = getEventsOnDay(jd, zone, events);
+      for (var i = 0; i < evMatches.length; i++) {
+        var line = "Hôm nay là " + formatEventLabel(evMatches[i], info, false);
+        if (evMatches[i].event.note) line += " — " + evMatches[i].event.note;
+        lines.push(line);
+      }
     }
 
-    var info2 = A.dayInfo(triggerJd + 2, zone);
-    var desc2 = describeTargetDay(info2, remindCfg);
-    if (desc2) {
-      lines.push("Còn 2 ngày nữa là " + desc2);
-      if (firstTargetJd === null) firstTargetJd = triggerJd + 2;
+    var stdDesc = describeStandardDay(info, remindCfg, false);
+    if (stdDesc) {
+      lines.push("Hôm nay là " + stdDesc);
     }
 
     if (!lines.length) return null;
+    return { lines: lines, jd: jd };
+  }
+
+  // Nhắc TRƯỚC trên ngày triggerJd:
+  // - Giỗ chạp / sự kiện gia đình: trước 7 ngày, 3 ngày sau (còn 4 ngày), và trước 1 ngày
+  // - Mùng 1 / Rằm / Ngày chay: trước 2 ngày và trước 1 ngày
+  function buildAdvanceReminders(triggerJd, zone, remindCfg, events) {
+    var A = root.AmLich;
+    if (!A || !remindCfg) return null;
+
+    var lines = [];
+    var firstTargetJd = null;
+    var eventsOn = remindCfg.events !== false && Array.isArray(events) && events.length > 0;
+    var stdOn = !!(remindCfg.mung1 || remindCfg.ram || (remindCfg.chay && remindCfg.chay !== "off"));
+    if (!eventsOn && !stdOn) return null;
+
+    var offsets = [1, 2, 4, 7];
+    for (var o = 0; o < offsets.length; o++) {
+      var diff = offsets[o];
+      var targetJd = triggerJd + diff;
+      var info = A.dayInfo(targetJd, zone);
+      var prefix = diff === 1 ? "Ngày mai là " : "Còn " + diff + " ngày nữa là ";
+
+      if (eventsOn && (diff === 1 || diff === 4 || diff === 7)) {
+        var evMatches = getEventsOnDay(targetJd, zone, events);
+        for (var i = 0; i < evMatches.length; i++) {
+          lines.push(prefix + formatEventLabel(evMatches[i], info, true));
+          if (firstTargetJd === null) firstTargetJd = targetJd;
+        }
+      }
+
+      if (stdOn && (diff === 1 || diff === 2)) {
+        var stdDesc = describeStandardDay(info, remindCfg, true);
+        if (stdDesc) {
+          lines.push(prefix + stdDesc);
+          if (firstTargetJd === null) firstTargetJd = targetJd;
+        }
+      }
+    }
+
+    if (!lines.length) return null;
+    return { lines: lines, firstTargetJd: firstTargetJd };
+  }
+
+  function buildBannerForDay(jd, zone, remindCfg, events) {
+    var todayRes = buildTodayHighlights(jd, zone, remindCfg, events);
+    var advRes = buildAdvanceReminders(jd, zone, remindCfg, events);
     return {
-      lines: lines,
-      firstTargetJd: firstTargetJd
+      todayLines: todayRes ? todayRes.lines : [],
+      upcomingLines: advRes ? advRes.lines : []
     };
   }
 
+  function getUpcomingEvents(fromJd, days, zone, events) {
+    var A = root.AmLich;
+    if (!A || !Array.isArray(events) || !events.length) return [];
+    var out = [];
+    for (var d = 0; d <= days; d++) {
+      var jd = fromJd + d;
+      var matches = getEventsOnDay(jd, zone, events);
+      if (!matches.length) continue;
+      var info = A.dayInfo(jd, zone);
+      for (var i = 0; i < matches.length; i++) {
+        out.push({
+          jd: jd,
+          daysLeft: d,
+          event: matches[i].event,
+          shortMonthAdjusted: matches[i].shortMonthAdjusted,
+          info: info
+        });
+      }
+    }
+    return out;
+  }
+
+  /* ===================== 3. Kênh & Quyền thông báo Android ===================== */
   function ensureChannels() {
     var LN = getPlugin();
     if (!isNative() || !LN || channelsReady) return Promise.resolve();
@@ -105,7 +223,6 @@
     }
 
     return Promise.all([
-      // Kênh lời chào buổi sáng: không chuông, không rung, hiện trên màn hình khóa
       LN.createChannel({
         id: CHANNEL_MORNING,
         name: "Lời chào buổi sáng",
@@ -114,11 +231,10 @@
         visibility: 1,
         vibration: false
       }),
-      // Kênh nhắc ngày rằm, mùng 1, ngày chay: có chuông
       LN.createChannel({
         id: CHANNEL_REMIND,
-        name: "Nhắc ngày rằm, mùng 1",
-        description: "Nhắc trước mùng 1, ngày rằm và ngày chay",
+        name: "Nhắc ngày giỗ, rằm, mùng 1",
+        description: "Nhắc trước và báo chính ngày giỗ chạp, rằm, mùng 1, ngày chay",
         importance: 3,
         visibility: 1,
         vibration: true
@@ -132,24 +248,16 @@
     var LN = getPlugin();
     if (!isNative() || !LN) return Promise.resolve("unsupported");
     return LN.checkPermissions()
-      .then(function (res) {
-        return res && res.display ? res.display : "prompt";
-      })
-      .catch(function () {
-        return "denied";
-      });
+      .then(function (res) { return res && res.display ? res.display : "prompt"; })
+      .catch(function () { return "denied"; });
   }
 
   function requestPermission() {
     var LN = getPlugin();
     if (!isNative() || !LN) return Promise.resolve("unsupported");
     return LN.requestPermissions()
-      .then(function (res) {
-        return res && res.display ? res.display : "denied";
-      })
-      .catch(function () {
-        return "denied";
-      });
+      .then(function (res) { return res && res.display ? res.display : "denied"; })
+      .catch(function () { return "denied"; });
   }
 
   function init(onAction) {
@@ -165,18 +273,20 @@
     });
   }
 
+  /* ===================== 4. Lập lịch thông báo ===================== */
   function buildScheduledList(opts) {
     var A = root.AmLich;
     var zone = opts.zone;
     var settings = opts.userData.settings;
+    var events = opts.userData.events || [];
     var pool = opts.pool || [];
-    var getWeatherLine = typeof opts.getWeatherLine === "function" ? opts.getWeatherLine : null;
+    var remindCfg = settings.remind || {};
 
     var nowMs = Date.now();
     var todayJd = A.todayJd(zone, nowMs);
     var notifications = [];
 
-    // 1. Lời chào buổi sáng: lên lịch sẵn 14 ngày tới
+    // 1. Lời chào buổi sáng (14 ngày, kèm dòng báo nếu đúng chính ngày có giỗ / rằm / mùng 1 / chay)
     if (settings.morning && settings.morning.on) {
       var mTime = parseTime(settings.morning.time, 4, 30);
       for (var d = 0; d < MORNING_DAYS; d++) {
@@ -192,15 +302,14 @@
 
         var quote = A.quoteOfDay(pool, jd, 0);
         var bodyParts = [];
+        var todayHi = buildTodayHighlights(jd, zone, remindCfg, events);
+        if (todayHi && todayHi.lines.length) {
+          bodyParts.push("🔔 " + todayHi.lines.join(" · "));
+        }
         if (quote) {
           bodyParts.push(quote.author ? quote.text + "\n— " + quote.author : quote.text);
-        } else {
+        } else if (!bodyParts.length) {
           bodyParts.push("Chúc bạn một ngày bình an.");
-        }
-
-        if (getWeatherLine) {
-          var wLine = getWeatherLine(info.sd);
-          if (wLine) bodyParts.push(wLine);
         }
 
         var fullBody = bodyParts.join("\n");
@@ -216,31 +325,53 @@
       }
     }
 
-    // 2. Nhắc trước mùng 1, rằm và ngày chay: lên lịch sẵn 60 ngày tới (tổng chờ <= 100)
-    var remindCfg = settings.remind || {};
-    if (remindCfg.mung1 || remindCfg.ram || (remindCfg.chay && remindCfg.chay !== "off")) {
-      var rTime = parseTime(remindCfg.time, 20, 0);
-      for (var r = 0; r <= REMIND_DAYS && notifications.length < MAX_PENDING; r++) {
-        var triggerJd = todayJd + r;
-        var rem = buildReminderForTriggerDay(triggerJd, zone, remindCfg);
-        if (!rem) continue;
+    // 2. Nhắc CHÍNH NGÀY (07:00 sáng) & Nhắc TRƯỚC (giờ remind.time buổi tối) trong 60 ngày tới
+    var rTime = parseTime(remindCfg.time, 20, 0);
+    for (var r = 0; r <= REMIND_DAYS; r++) {
+      var curJd = todayJd + r;
+      var curSd = A.jdToDate(curJd);
 
-        var triggerSd = A.jdToDate(triggerJd);
-        var rAt = localDateTimeToDate(triggerSd, rTime.h, rTime.m, zone);
-        if (rAt.getTime() <= nowMs + 5000) continue;
+      // 2a. Báo chính ngày đó lúc 07:00 sáng (Giỗ chạp, Mùng 1, Rằm, Ngày chay)
+      var sameDay = buildTodayHighlights(curJd, zone, remindCfg, events);
+      if (sameDay && sameDay.lines.length) {
+        var sAt = localDateTimeToDate(curSd, SAME_DAY_HOUR, SAME_DAY_MIN, zone);
+        if (sAt.getTime() > nowMs + 5000) {
+          var sBody = sameDay.lines.join("\n");
+          notifications.push({
+            id: 3000 + r,
+            channelId: CHANNEL_REMIND,
+            title: "Ngày quan trọng hôm nay",
+            body: sBody,
+            largeBody: sBody,
+            schedule: { at: sAt, allowWhileIdle: true },
+            extra: { screen: "lich", jd: curJd }
+          });
+        }
+      }
 
-        var remBody = rem.lines.join("\n");
-        notifications.push({
-          id: 2000 + r,
-          channelId: CHANNEL_REMIND,
-          title: "Nhắc ngày sắp tới",
-          body: remBody,
-          largeBody: remBody,
-          schedule: { at: rAt, allowWhileIdle: true },
-          extra: { screen: "lich", jd: rem.firstTargetJd }
-        });
+      // 2b. Nhắc trước vào buổi tối (Giỗ: T-7, T-4, T-1; Rằm/Mùng 1/Chay: T-2, T-1)
+      var adv = buildAdvanceReminders(curJd, zone, remindCfg, events);
+      if (adv && adv.lines.length) {
+        var rAt = localDateTimeToDate(curSd, rTime.h, rTime.m, zone);
+        if (rAt.getTime() > nowMs + 5000) {
+          var rBody = adv.lines.join("\n");
+          notifications.push({
+            id: 2000 + r,
+            channelId: CHANNEL_REMIND,
+            title: "Nhắc ngày sắp tới",
+            body: rBody,
+            largeBody: rBody,
+            schedule: { at: rAt, allowWhileIdle: true },
+            extra: { screen: "lich", jd: adv.firstTargetJd }
+          });
+        }
       }
     }
+
+    // Sắp xếp theo thời gian gần nhất trước rồi mới giới hạn 100 thông báo
+    notifications.sort(function (a, b) {
+      return a.schedule.at.getTime() - b.schedule.at.getTime();
+    });
 
     return notifications.slice(0, MAX_PENDING);
   }
@@ -294,6 +425,11 @@
     checkPermission: checkPermission,
     requestPermission: requestPermission,
     rescheduleAll: rescheduleAll,
-    buildReminderForTriggerDay: buildReminderForTriggerDay
+    getEventsOnDay: getEventsOnDay,
+    getUpcomingEvents: getUpcomingEvents,
+    buildTodayHighlights: buildTodayHighlights,
+    buildAdvanceReminders: buildAdvanceReminders,
+    buildBannerForDay: buildBannerForDay,
+    buildReminderForTriggerDay: buildAdvanceReminders
   };
 })(window);
