@@ -1,0 +1,25 @@
+{
+  "name": "Âm lịch ứng dụng",
+  "short_name": "Âm lịch",
+  "description": "Âm dương lịch (nông lịch) ngoại tuyến theo múi giờ nơi bạn ở, kèm kho lời hay mỗi ngày.",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1b3a",
+  "theme_color": "#0c1b3a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
