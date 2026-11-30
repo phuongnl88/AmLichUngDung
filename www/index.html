@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1b3a">
   <title>Âm lịch ứng dụng</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -12,14 +15,14 @@
   <!-- ==================== MÀN GIỚI THIỆU & XIN QUYỀN LẦN ĐẦU ==================== -->
   <div id="onboarding-overlay" class="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onboard-title" hidden>
     <div class="onboarding-card">
-      <div class="onboarding-moon" aria-hidden="true">🌙</div>
+      <div class="onboarding-moon" aria-hidden="true">☀️🌙</div>
       <h1 id="onboard-title" class="onboarding-title">Chào mừng đến với Âm lịch ứng dụng</h1>
       <p class="onboarding-lead">
-        Ứng dụng tính âm lịch ngay trên máy theo múi giờ nơi bạn đang đứng, không quảng cáo và không tài khoản. Để phục vụ bạn tốt hơn, app cần quyền gửi thông báo cho hai việc sau:
+        Ứng dụng tính âm dương lịch ngay trên máy theo múi giờ nơi bạn đang đứng, ngoại tuyến, không quảng cáo và không tài khoản. Để phục vụ bạn tốt hơn, app cần quyền gửi thông báo cho hai việc sau:
       </p>
       <ul class="onboarding-list">
         <li><strong>Lời chào buổi sáng:</strong> đặt sẵn lúc 04:30 (không chuông, không rung), hiển thị câu nói hôm nay trên màn hình khóa khi bạn thức dậy.</li>
-        <li><strong>Nhắc ngày rằm, mùng 1:</strong> nhắc trước 2 ngày và 1 ngày lúc 20:00 để kịp sắp xếp việc.</li>
+        <li><strong>Nhắc ngày giỗ chạp, rằm, mùng 1:</strong> nhắc trước theo lịch âm và báo đúng chính ngày đó lúc 07:00 để không quên việc gia đình.</li>
       </ul>
       <div class="onboarding-actions">
         <button type="button" id="btn-onboard-allow" class="btn-primary">Cho phép thông báo</button>
@@ -33,6 +36,8 @@
 
       <!-- ==================== MÀN HÌNH LỜI CHÀO ==================== -->
       <section id="view-loichao" class="tab-view" aria-label="Màn hình Lời chào" hidden>
+        <div id="greet-today-banner" class="today-strip" role="status" hidden></div>
+
         <section class="moon-card greeting-hero">
           <div class="moon-card-top">
             <div class="moon-card-info">
@@ -66,84 +71,100 @@
 
       <!-- ==================== TAB 1: LỊCH ==================== -->
       <section id="view-lich" class="tab-view active" aria-label="Màn hình Lịch">
-        <div id="web-remind-banner" class="remind-strip" role="status" hidden></div>
+        <div id="today-highlight-banner" class="today-strip" role="status" hidden></div>
+        <div id="upcoming-remind-banner" class="remind-strip" role="status" hidden></div>
 
-        <section class="moon-card" aria-label="Ngày âm đang xem">
-          <div class="moon-card-top">
-            <div class="moon-card-info">
-              <p id="hero-zone" class="hero-zone"></p>
-              <p id="hero-solar" class="hero-solar"></p>
-              <h1 id="hero-lunar" class="hero-lunar">Đang tính âm lịch...</h1>
-              <p id="hero-canchi" class="hero-canchi"></p>
-            </div>
-            <div class="moon-visual-wrap" aria-hidden="true">
-              <div id="hero-moon-svg" class="moon-svg"></div>
-              <p id="hero-moon-text" class="moon-caption"></p>
-            </div>
+        <div class="lich-layout">
+          <div class="lich-col-main">
+            <section class="moon-card" aria-label="Ngày âm đang xem">
+              <div class="moon-card-top">
+                <div class="moon-card-info">
+                  <p id="hero-zone" class="hero-zone"></p>
+                  <p id="hero-solar" class="hero-solar"></p>
+                  <h1 id="hero-lunar" class="hero-lunar">Đang tính âm lịch...</h1>
+                  <p id="hero-canchi" class="hero-canchi"></p>
+                </div>
+                <div class="moon-visual-wrap" aria-hidden="true">
+                  <div id="hero-moon-svg" class="moon-svg"></div>
+                  <p id="hero-moon-text" class="moon-caption"></p>
+                </div>
+              </div>
+              <p id="hero-vn-diff" class="hero-vn-diff" hidden></p>
+            </section>
+
+            <section class="date-controls" aria-label="Chọn ngày xem">
+              <button type="button" id="btn-today" class="btn-chip">Hôm nay</button>
+              <button type="button" id="btn-tomorrow" class="btn-chip">Ngày mai</button>
+              <label class="btn-chip date-picker-chip" for="input-date">
+                <span id="date-picker-label">Chọn ngày</span>
+                <input type="date" id="input-date" aria-label="Chọn ngày dương lịch">
+              </label>
+            </section>
+            <p class="desktop-kbd-hint">Mẹo máy tính: dùng phím ← / → để chuyển ngày, phím T để về hôm nay.</p>
+
+            <section class="card" aria-labelledby="heading-details">
+              <div class="card-head">
+                <h2 id="heading-details" class="card-title">Chi tiết ngày</h2>
+                <div id="detail-badges" class="badge-row"></div>
+              </div>
+              <dl id="detail-list" class="detail-list"></dl>
+
+              <div id="lacviet-wrap" class="external-box" hidden>
+                <button type="button" id="btn-lacviet" class="btn-external">
+                  Xem thêm theo Địa Lý Lạc Việt ↗
+                </button>
+                <p id="lacviet-hint" class="external-hint"></p>
+                <p class="external-note">
+                  Trang web bên ngoài (cát thần, hung thần, Lạc thư hoa giáp, quẻ theo giờ), không thuộc Âm lịch ứng dụng.
+                </p>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="heading-hours">
+              <div class="card-head">
+                <h2 id="heading-hours" class="card-title">12 giờ trong ngày</h2>
+                <p id="hours-mode-note" class="card-sub"></p>
+              </div>
+              <div id="hours-grid" class="hours-grid"></div>
+            </section>
           </div>
-          <p id="hero-vn-diff" class="hero-vn-diff" hidden></p>
-        </section>
 
-        <section class="date-controls" aria-label="Chọn ngày xem">
-          <button type="button" id="btn-today" class="btn-chip">Hôm nay</button>
-          <button type="button" id="btn-tomorrow" class="btn-chip">Ngày mai</button>
-          <label class="btn-chip date-picker-chip" for="input-date">
-            <span id="date-picker-label">Chọn ngày</span>
-            <input type="date" id="input-date" aria-label="Chọn ngày dương lịch">
-          </label>
-        </section>
+          <div class="lich-col-side">
+            <section class="card" aria-labelledby="heading-month">
+              <div class="month-header">
+                <button type="button" id="btn-prev-month" class="btn-icon" aria-label="Tháng trước">‹</button>
+                <div class="month-title-wrap">
+                  <h2 id="heading-month" class="card-title"></h2>
+                  <button type="button" id="btn-curr-month" class="btn-link" hidden>Về tháng này</button>
+                </div>
+                <button type="button" id="btn-next-month" class="btn-icon" aria-label="Tháng sau">›</button>
+              </div>
+              <div class="cal-weekdays" aria-hidden="true">
+                <span>T2</span>
+                <span>T3</span>
+                <span>T4</span>
+                <span>T5</span>
+                <span>T6</span>
+                <span>T7</span>
+                <span>CN</span>
+              </div>
+              <div id="cal-grid" class="cal-grid" role="grid" aria-label="Lịch tháng"></div>
+            </section>
 
-        <section class="card" aria-labelledby="heading-details">
-          <div class="card-head">
-            <h2 id="heading-details" class="card-title">Chi tiết ngày</h2>
-            <div id="detail-badges" class="badge-row"></div>
+            <section id="upcoming-events-card" class="card" aria-labelledby="heading-upcoming-events">
+              <div class="card-head">
+                <h2 id="heading-upcoming-events" class="card-title">Ngày giỗ & sự kiện sắp tới</h2>
+                <button type="button" id="btn-manage-events" class="btn-link-inline">+ Thêm / sửa</button>
+              </div>
+              <ul id="upcoming-events-list" class="simple-list"></ul>
+            </section>
+
+            <section class="card" aria-labelledby="heading-phases">
+              <h2 id="heading-phases" class="card-title">Giờ sóc vọng hai tháng tới</h2>
+              <ul id="phases-list" class="simple-list"></ul>
+            </section>
           </div>
-          <dl id="detail-list" class="detail-list"></dl>
-
-          <div id="lacviet-wrap" class="external-box" hidden>
-            <button type="button" id="btn-lacviet" class="btn-external">
-              Xem thêm theo Địa Lý Lạc Việt ↗
-            </button>
-            <p id="lacviet-hint" class="external-hint"></p>
-            <p class="external-note">
-              Trang web bên ngoài (cát thần, hung thần, Lạc thư hoa giáp, quẻ theo giờ), không thuộc Âm lịch ứng dụng.
-            </p>
-          </div>
-        </section>
-
-        <section class="card" aria-labelledby="heading-hours">
-          <div class="card-head">
-            <h2 id="heading-hours" class="card-title">12 giờ trong ngày</h2>
-            <p id="hours-mode-note" class="card-sub"></p>
-          </div>
-          <div id="hours-grid" class="hours-grid"></div>
-        </section>
-
-        <section class="card" aria-labelledby="heading-month">
-          <div class="month-header">
-            <button type="button" id="btn-prev-month" class="btn-icon" aria-label="Tháng trước">‹</button>
-            <div class="month-title-wrap">
-              <h2 id="heading-month" class="card-title"></h2>
-              <button type="button" id="btn-curr-month" class="btn-link" hidden>Về tháng này</button>
-            </div>
-            <button type="button" id="btn-next-month" class="btn-icon" aria-label="Tháng sau">›</button>
-          </div>
-          <div class="cal-weekdays" aria-hidden="true">
-            <span>T2</span>
-            <span>T3</span>
-            <span>T4</span>
-            <span>T5</span>
-            <span>T6</span>
-            <span>T7</span>
-            <span>CN</span>
-          </div>
-          <div id="cal-grid" class="cal-grid" role="grid" aria-label="Lịch tháng"></div>
-        </section>
-
-        <section class="card" aria-labelledby="heading-phases">
-          <h2 id="heading-phases" class="card-title">Giờ sóc vọng hai tháng tới</h2>
-          <ul id="phases-list" class="simple-list"></ul>
-        </section>
+        </div>
       </section>
 
       <!-- ==================== TAB 2: LỜI HAY ==================== -->
@@ -224,7 +245,7 @@
         <section class="card" aria-labelledby="heading-backup">
           <h2 id="heading-backup" class="card-title">Sao lưu và khôi phục</h2>
           <p class="card-sub">
-            File sao lưu dùng chung giữa điện thoại và máy tính. Khôi phục sẽ gộp vào kho hiện có và bỏ câu trùng.
+            File sao lưu lưu chung cả kho câu lẫn danh sách ngày giỗ gia đình, dùng chung giữa điện thoại và máy tính.
           </p>
           <div class="action-row action-row-top">
             <button type="button" id="btn-backup" class="btn-secondary">Sao lưu</button>
@@ -346,7 +367,7 @@
         <section id="notify-perm-card" class="card" hidden>
           <h2 class="card-title">Quyền thông báo đang tắt</h2>
           <p class="muted-text">
-            Bạn đã từ chối quyền thông báo. App vẫn dùng bình thường, nhưng sẽ không gửi lời chào sáng hoặc nhắc ngày rằm cho đến khi bật lại.
+            Bạn đã từ chối quyền thông báo. App vẫn dùng bình thường, nhưng sẽ không gửi lời chào sáng hoặc nhắc ngày giỗ, rằm cho đến khi bật lại.
           </p>
           <div class="action-row action-row-top">
             <button type="button" id="btn-open-notify-settings" class="btn-primary">
@@ -361,8 +382,41 @@
         <section id="notify-web-note" class="card" hidden>
           <h2 class="card-title">Thông báo trên máy tính</h2>
           <p class="muted-text">
-            Trình duyệt không hẹn giờ thông báo khi app đã đóng. Lần đầu mở app trong ngày sẽ hiện màn Lời chào; lời nhắc mùng 1, rằm và ngày chay sẽ hiện thành dải báo trên đầu màn Lịch.
+            Trình duyệt không hẹn giờ thông báo khi app đã đóng. Lần đầu mở app trong ngày sẽ hiện màn Lời chào; chính ngày và lời nhắc trước ngày giỗ, mùng 1, rằm, ngày chay sẽ hiện ngay đầu màn Lịch.
           </p>
+        </section>
+
+        <!-- Quản lý ngày giỗ chạp & sự kiện gia đình -->
+        <section id="events-section" class="card" aria-labelledby="heading-set-events">
+          <h2 id="heading-set-events" class="card-title">Ngày giỗ chạp & sự kiện gia đình (âm lịch)</h2>
+          <p class="card-sub">
+            Tự nhắc trước 7 ngày, nhắc lại sau 3 ngày (còn 4 ngày), nhắc trước 1 ngày và hiển thị/báo đúng chính ngày đó lúc 07:00. Tháng thiếu ngày 30 tự dời về 29; tính theo tháng chính.
+          </p>
+
+          <form id="form-add-event" class="stack-form form-top-gap">
+            <div class="field-box">
+              <label class="field-label" for="input-event-title">Tên ngày giỗ / sự kiện</label>
+              <input type="text" id="input-event-title" class="field-input" placeholder="Ví dụ: Giỗ Ông Nội, Giỗ Bà Ngoại, Sinh nhật Mẹ..." required>
+            </div>
+            <div class="inline-pair">
+              <div class="field-box">
+                <label class="field-label" for="select-event-day">Ngày âm lịch</label>
+                <select id="select-event-day" class="field-input"></select>
+              </div>
+              <div class="field-box">
+                <label class="field-label" for="select-event-month">Tháng âm lịch</label>
+                <select id="select-event-month" class="field-input"></select>
+              </div>
+            </div>
+            <div class="field-box">
+              <label class="field-label" for="input-event-note">Ghi chú (không bắt buộc)</label>
+              <input type="text" id="input-event-note" class="field-input" placeholder="Ví dụ: Làm cơm trưa, về quê...">
+            </div>
+            <button type="submit" class="btn-primary">Lưu ngày giỗ / sự kiện</button>
+            <p id="add-event-msg" class="field-note" hidden></p>
+          </form>
+
+          <ul id="events-list" class="simple-list"></ul>
         </section>
 
         <section class="card" aria-labelledby="heading-set-morning">
@@ -381,28 +435,36 @@
         </section>
 
         <section class="card" aria-labelledby="heading-set-remind">
-          <h2 id="heading-set-remind" class="card-title">Nhắc trước mùng 1, rằm và ngày chay</h2>
+          <h2 id="heading-set-remind" class="card-title">Nhắc ngày giỗ, mùng 1, rằm và ngày chay</h2>
           <p class="card-sub">
-            Nhắc trước 2 ngày và trước 1 ngày theo múi giờ đang xem (tự gộp nếu hai ngày liền nhau).
+            Lời nhắc trước gửi vào giờ hẹn buổi tối; chính ngày đó tự báo lúc 07:00 sáng và hiện dải nổi bật trên màn hình app.
           </p>
 
           <div class="field-box">
-            <label class="field-label" for="input-remind-time">Giờ nhắc</label>
+            <label class="field-label" for="input-remind-time">Giờ nhắc trước (buổi tối)</label>
             <input type="time" id="input-remind-time" class="field-input">
           </div>
 
+          <label class="switch-row" for="toggle-remind-events">
+            <span class="switch-text">
+              <strong>Nhắc ngày giỗ / sự kiện gia đình</strong>
+              <small>Nhắc trước 7 ngày, 4 ngày, 1 ngày và báo chính ngày (mặc định bật).</small>
+            </span>
+            <input type="checkbox" id="toggle-remind-events" class="switch-input">
+          </label>
+
           <label class="switch-row" for="toggle-remind-mung1">
             <span class="switch-text">
-              <strong>Nhắc trước Mùng 1</strong>
-              <small>Mặc định bật.</small>
+              <strong>Nhắc Mùng 1</strong>
+              <small>Nhắc trước 2 ngày, 1 ngày và báo chính ngày (mặc định bật).</small>
             </span>
             <input type="checkbox" id="toggle-remind-mung1" class="switch-input">
           </label>
 
           <label class="switch-row" for="toggle-remind-ram">
             <span class="switch-text">
-              <strong>Nhắc trước ngày Rằm (15 âm lịch)</strong>
-              <small>Mặc định bật.</small>
+              <strong>Nhắc ngày Rằm (15 âm lịch)</strong>
+              <small>Nhắc trước 2 ngày, 1 ngày và báo chính ngày (mặc định bật).</small>
             </span>
             <input type="checkbox" id="toggle-remind-ram" class="switch-input">
           </label>
@@ -446,11 +508,21 @@
           </div>
         </section>
 
+        <section id="pwa-card" class="card" aria-labelledby="heading-set-pwa">
+          <h2 id="heading-set-pwa" class="card-title">Mở cùng máy tính (chạy ngoại tuyến)</h2>
+          <p id="pwa-desc" class="muted-text">
+            Trên máy tính (Chrome hoặc Edge), bạn có thể cài Âm lịch ứng dụng ra màn hình chính để mở nhanh như phần mềm độc lập và xem lịch kể cả khi mất mạng. Dùng nút Sao lưu / Khôi phục ở tab Lời hay để đồng bộ kho câu và ngày giỗ giữa điện thoại với máy tính.
+          </p>
+          <button type="button" id="btn-pwa-install" class="btn-primary btn-full" hidden>
+            Cài Âm lịch ứng dụng lên máy tính
+          </button>
+        </section>
+
         <section class="card" aria-labelledby="heading-set-about">
           <h2 id="heading-set-about" class="card-title">Thông tin ứng dụng</h2>
           <p class="about-meta">Phiên bản: <strong id="app-version">1.0.0</strong></p>
           <p class="field-note">
-            Miễn phí, không quảng cáo, không tài khoản. Mọi phép tính âm lịch và kho câu đều chạy và lưu ngay trên thiết bị của bạn.
+            Miễn phí, không quảng cáo, không tài khoản. Mọi phép tính âm lịch, kho câu và danh sách ngày giỗ đều chạy và lưu ngay trên thiết bị của bạn.
           </p>
           <a href="privacy.html" id="link-privacy" class="btn-secondary btn-full link-btn">
             Chính sách quyền riêng tư
