@@ -27,15 +27,32 @@
       quotes: [],
       hidden: [],
       onlyMine: false,
+      events: [],
       settings: {
         zone: "auto",
         lon: null,
         solar: false,
         morning: { on: true, time: "04:30" },
-        remind: { time: "20:00", mung1: true, ram: true, chay: "off" },
-        weather: { on: true, place: "zone", lat: null, lon: null },
+        remind: { time: "20:00", mung1: true, ram: true, chay: "off", events: true },
         theme: "auto"
       }
+    };
+  }
+
+  function normalizeEvent(ev, idx) {
+    if (!ev || typeof ev !== "object") return null;
+    var title = typeof ev.title === "string" ? ev.title.trim() : "";
+    var day = parseInt(ev.day, 10);
+    var month = parseInt(ev.month, 10);
+    if (!title || !isFinite(day) || !isFinite(month)) return null;
+    if (day < 1 || day > 30 || month < 1 || month > 12) return null;
+    return {
+      id: typeof ev.id === "string" && ev.id ? ev.id : "e-" + Date.now() + "-" + idx,
+      title: title,
+      day: day,
+      month: month,
+      note: typeof ev.note === "string" ? ev.note.trim() : "",
+      createdAt: typeof ev.createdAt === "number" && isFinite(ev.createdAt) ? ev.createdAt : Date.now()
     };
   }
 
@@ -68,6 +85,17 @@
 
     base.onlyMine = !!raw.onlyMine;
 
+    if (Array.isArray(raw.events)) {
+      var seenEvIds = {};
+      for (var e = 0; e < raw.events.length; e++) {
+        var normEv = normalizeEvent(raw.events[e], e);
+        if (!normEv) continue;
+        if (seenEvIds[normEv.id]) normEv.id = "e-" + Date.now() + "-" + e;
+        seenEvIds[normEv.id] = true;
+        base.events.push(normEv);
+      }
+    }
+
     var s = raw.settings && typeof raw.settings === "object" ? raw.settings : {};
     if (typeof s.zone === "string" && s.zone) base.settings.zone = s.zone;
     if (typeof s.lon === "number" && isFinite(s.lon)) base.settings.lon = s.lon;
@@ -89,19 +117,7 @@
       if (s.remind.chay === "off" || s.remind.chay === "luc" || s.remind.chay === "thap") {
         base.settings.remind.chay = s.remind.chay;
       }
-    }
-
-    if (s.weather && typeof s.weather === "object") {
-      base.settings.weather.on = s.weather.on !== false;
-      if (typeof s.weather.place === "string" && s.weather.place) {
-        base.settings.weather.place = s.weather.place;
-      }
-      if (typeof s.weather.lat === "number" && isFinite(s.weather.lat)) {
-        base.settings.weather.lat = s.weather.lat;
-      }
-      if (typeof s.weather.lon === "number" && isFinite(s.weather.lon)) {
-        base.settings.weather.lon = s.weather.lon;
-      }
+      base.settings.remind.events = s.remind.events !== false;
     }
 
     if (s.theme === "auto" || s.theme === "light" || s.theme === "dark") {
@@ -408,6 +424,10 @@
     return { ok: true, data: parsed };
   }
 
+  function eventDedupKey(ev) {
+    return String(ev.title || "").trim().toLowerCase() + "|" + ev.day + "|" + ev.month;
+  }
+
   function mergeBackup(currentData, builtinQuotes, backupData) {
     var next = normalizeUserData(JSON.parse(JSON.stringify(currentData)));
     var existingTexts = new Set();
@@ -463,11 +483,35 @@
       }
     }
 
+    // Gộp danh sách ngày giỗ / sự kiện âm lịch gia đình
+    var existingEventKeys = new Set();
+    var existingEventIds = new Set();
+    for (i = 0; i < next.events.length; i++) {
+      existingEventKeys.add(eventDedupKey(next.events[i]));
+      existingEventIds.add(next.events[i].id);
+    }
+
+    var eventsAdded = 0;
+    if (Array.isArray(backupData.events)) {
+      for (i = 0; i < backupData.events.length; i++) {
+        var normEv = normalizeEvent(backupData.events[i], i);
+        if (!normEv) continue;
+        var ek = eventDedupKey(normEv);
+        if (existingEventKeys.has(ek)) continue;
+        if (existingEventIds.has(normEv.id)) normEv.id = "e-" + now + "-r" + i;
+        existingEventKeys.add(ek);
+        existingEventIds.add(normEv.id);
+        next.events.push(normEv);
+        eventsAdded++;
+      }
+    }
+
     return {
       data: next,
       added: added,
       duplicates: duplicates,
-      hiddenAdded: hiddenAdded
+      hiddenAdded: hiddenAdded,
+      eventsAdded: eventsAdded
     };
   }
 
