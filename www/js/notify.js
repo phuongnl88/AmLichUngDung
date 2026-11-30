@@ -210,7 +210,7 @@
           title: title,
           body: fullBody,
           largeBody: fullBody,
-          schedule: { at: at },
+          schedule: { at: at, allowWhileIdle: true },
           extra: { screen: "loichao", jd: jd }
         });
       }
@@ -236,7 +236,7 @@
           title: "Nhắc ngày sắp tới",
           body: remBody,
           largeBody: remBody,
-          schedule: { at: rAt },
+          schedule: { at: rAt, allowWhileIdle: true },
           extra: { screen: "lich", jd: rem.firstTargetJd }
         });
       }
