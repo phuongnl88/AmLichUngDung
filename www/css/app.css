@@ -13,6 +13,9 @@ html[data-theme="light"] {
   --good-bg: #e7f6ee;
   --warn: #9a3412;
   --warn-bg: #fff1e6;
+  --today-bg: #fef3c7;
+  --today-border: #f59e0b;
+  --today-text: #78350f;
   --bad: #991b1b;
   --bad-bg: #fdecec;
   --moon-bg-start: #0c1b3a;
@@ -40,6 +43,9 @@ html[data-theme="light"] {
     --good-bg: #123228;
     --warn: #fdba74;
     --warn-bg: #352315;
+    --today-bg: #3b2a10;
+    --today-border: #f59e0b;
+    --today-text: #fde68a;
     --bad: #fca5a5;
     --bad-bg: #381b1e;
     --moon-bg-start: #081226;
@@ -66,6 +72,9 @@ html[data-theme="dark"] {
   --good-bg: #123228;
   --warn: #fdba74;
   --warn-bg: #352315;
+  --today-bg: #3b2a10;
+  --today-border: #f59e0b;
+  --today-text: #fde68a;
   --bad: #fca5a5;
   --bad-bg: #381b1e;
   --moon-bg-start: #081226;
@@ -105,6 +114,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tab-view { display: flex; flex-direction: column; gap: 14px; }
 .tab-view[hidden] { display: none; }
 
+.lich-layout,
+.lich-col-main,
+.lich-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.desktop-kbd-hint {
+  display: none;
+  margin: -4px 2px 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 /* ===== Màn giới thiệu & xin quyền lần đầu ===== */
 .onboarding-overlay {
   position: fixed;
@@ -129,22 +154,36 @@ button, input, select, textarea { font: inherit; color: inherit; }
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
 
-.onboarding-moon { font-size: 2.4rem; line-height: 1; margin-bottom: 10px; }
+.onboarding-moon { font-size: 2.2rem; line-height: 1; margin-bottom: 10px; }
 .onboarding-title { margin: 0 0 8px; font-size: 1.35rem; line-height: 1.3; }
 .onboarding-lead { margin: 0 0 14px; font-size: 0.95rem; color: var(--muted); }
 .onboarding-list { margin: 0 0 20px; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 0.95rem; }
 .onboarding-actions { display: flex; flex-direction: column; gap: 10px; }
 
-/* ===== Dải nhắc ngày trên bản máy tính ===== */
+/* ===== Dải hiển thị chính ngày & nhắc ngày sắp tới ===== */
+.today-strip {
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: var(--today-bg);
+  border: 1.5px solid var(--today-border);
+  color: var(--today-text);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: pre-line;
+  box-shadow: var(--shadow);
+}
+.today-strip[hidden] { display: none; }
+
 .remind-strip {
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--warn-bg);
   border: 1px solid var(--border);
   color: var(--warn);
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.48;
   white-space: pre-line;
 }
 .remind-strip[hidden] { display: none; }
@@ -231,6 +270,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   justify-content: center;
 }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary[hidden] { display: none; }
 
 .btn-secondary {
   min-width: 48px;
@@ -344,7 +384,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ===== Thẻ nội dung ===== */
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
 .card[hidden] { display: none; }
-.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .card-title { margin: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.3; }
 .card-sub { margin: 4px 0 0; font-size: 0.875rem; color: var(--muted); }
 .muted-text { margin: 8px 0 0; font-size: 0.95rem; color: var(--muted); }
@@ -355,6 +395,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; line-height: 1.35; }
 .badge-good { background: var(--good-bg); color: var(--good); }
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
+.badge-event { background: var(--today-bg); color: var(--today-text); border: 1px solid var(--today-border); }
 .badge-bad { background: var(--bad-bg); color: var(--bad); }
 .badge-info { background: var(--accent-soft); color: var(--accent); }
 
@@ -416,14 +457,26 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .btn-link { min-height: 48px; padding: 4px 10px; border: none; background: transparent; color: var(--accent); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 .btn-link[hidden] { display: none; }
+.btn-link-inline {
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 
 .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-weekdays { margin-bottom: 4px; text-align: center; font-size: 0.875rem; font-weight: 600; color: var(--muted); }
 .cal-empty { min-height: 48px; }
 .cal-cell {
+  position: relative;
   min-width: 0;
-  min-height: 52px;
-  padding: 4px 1px;
+  min-height: 54px;
+  padding: 4px 1px 6px;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
@@ -437,13 +490,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cal-cell:hover { background: var(--card-soft); }
 .cal-cell.is-today { border-color: var(--accent); background: var(--accent-soft); }
 .cal-cell.is-selected { background: var(--moon-bg-end); color: var(--moon-text); border-color: var(--moon-bg-end); }
+.cal-cell.has-event::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--today-border);
+}
 .cal-solar { font-size: 0.95rem; font-weight: 600; line-height: 1.15; }
 .cal-cell.is-sunday:not(.is-selected) .cal-solar { color: var(--bad); }
-.cal-lunar { font-size: 0.875rem; line-height: 1.15; color: var(--muted); }
+.cal-lunar { font-size: 0.85rem; line-height: 1.15; color: var(--muted); }
 .cal-cell.is-selected .cal-lunar { color: var(--moon-gold); }
 .cal-cell.is-lunar-special:not(.is-selected) .cal-lunar { color: var(--accent); font-weight: 700; }
 
-/* ===== Danh sách sóc vọng, nguồn nhập & mùng 1 lệch ===== */
+/* ===== Danh sách sóc vọng, ngày giỗ, nguồn nhập & mùng 1 lệch ===== */
 .simple-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .simple-item { padding: 10px 12px; border-radius: 12px; background: var(--card-soft); border: 1px solid var(--border); font-size: 0.92rem; line-height: 1.45; }
 .source-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -463,10 +525,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   gap: 2px;
 }
 .diff-btn:hover { border-color: var(--accent); }
+.diff-btn.is-event-today { background: var(--today-bg); border-color: var(--today-border); color: var(--today-text); }
 .diff-sub { font-size: 0.875rem; color: var(--muted); }
+.diff-btn.is-event-today .diff-sub { color: var(--today-text); opacity: 0.9; }
 
 /* ===== Tab Lời hay: nhập file & danh sách câu ===== */
 .stack-form { display: flex; flex-direction: column; gap: 12px; }
+.form-top-gap { margin-top: 12px; }
+.inline-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .import-preview { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
 .import-preview[hidden] { display: none; }
 .import-summary { margin: 0; font-size: 0.95rem; font-weight: 600; }
@@ -601,3 +667,27 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tab-btn.active { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .tab-icon { font-size: 1.15rem; line-height: 1; }
 .tab-label { font-size: 0.875rem; line-height: 1.15; }
+
+/* ===== Bố cục 2 cột cho màn hình máy tính (>= 900px) ===== */
+@media (min-width: 900px) {
+  .main-content {
+    max-width: 1060px;
+    padding: 20px 24px 96px;
+  }
+
+  .lich-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    align-items: start;
+    gap: 18px;
+  }
+
+  .desktop-kbd-hint {
+    display: block;
+  }
+
+  .tabbar {
+    padding-left: calc(50% - 340px);
+    padding-right: calc(50% - 340px);
+  }
+}
