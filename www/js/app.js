@@ -44,7 +44,8 @@
     notifyPerm: "unsupported",
     notifyScheduledCount: 0,
     openedFromNotify: false,
-    pendingNotifyAction: null
+    pendingNotifyAction: null,
+    deferredInstallPrompt: null
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -68,9 +69,7 @@
   function withTimeout(promise, ms, fallbackVal) {
     return new Promise(function (resolve) {
       var done = false;
-      var timer = setTimeout(function () {
-        if (!done) { done = true; resolve(fallbackVal); }
-      }, ms);
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(fallbackVal); } }, ms);
       Promise.resolve(promise).then(
         function (val) { if (!done) { done = true; clearTimeout(timer); resolve(val); } },
         function () { if (!done) { done = true; clearTimeout(timer); resolve(fallbackVal); } }
@@ -113,10 +112,7 @@
   function setBanner(id, msg, kind) {
     var el = byId(id);
     if (!el) return;
-    if (!msg) {
-      el.hidden = true; el.textContent = ""; el.className = "notice-banner";
-      return;
-    }
+    if (!msg) { el.hidden = true; el.textContent = ""; el.className = "notice-banner"; return; }
     el.textContent = msg;
     el.className = "notice-banner" + (kind === "ok" ? " is-ok" : kind === "error" ? " is-error" : "");
     el.hidden = false;
@@ -129,10 +125,7 @@
 
   function loadAllIanaZones() {
     if (typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
-      try {
-        var list = Intl.supportedValuesOf("timeZone");
-        if (list && list.length) return list;
-      } catch (e) {}
+      try { var list = Intl.supportedValuesOf("timeZone"); if (list && list.length) return list; } catch (e) {}
     }
     var seen = {}, out = [];
     A.PRESETS.forEach(function (p) { if (!seen[p[0]]) { seen[p[0]] = true; out.push(p[0]); } });
@@ -140,22 +133,17 @@
   }
 
   function findPresetByZone(z) {
-    for (var i = 0; i < A.PRESETS.length; i++) {
-      if (A.PRESETS[i][0] === z) return A.PRESETS[i];
-    }
+    for (var i = 0; i < A.PRESETS.length; i++) if (A.PRESETS[i][0] === z) return A.PRESETS[i];
     return null;
   }
 
   function findPresetIndexByName(name) {
-    for (var i = 0; i < A.PRESETS.length; i++) {
-      if (A.PRESETS[i][1] === name) return i;
-    }
+    for (var i = 0; i < A.PRESETS.length; i++) if (A.PRESETS[i][1] === name) return i;
     return -1;
   }
 
   function applySettingsToState() {
-    var set = state.userData.settings;
-    var z = set.zone || "auto";
+    var set = state.userData.settings, z = set.zone || "auto";
     if (z === "auto") {
       state.zoneMode = "auto";
     } else if (z.indexOf("preset:") === 0) {
@@ -198,15 +186,9 @@
   }
 
   function getEffectiveLon(jd) {
-    if (typeof state.customLon === "number" && isFinite(state.customLon)) {
-      return { lon: state.customLon, source: "tự nhập" };
-    }
-    if (state.zoneMode === "preset") {
-      var pr = A.PRESETS[state.presetIdx];
-      return { lon: pr[2], source: "theo " + pr[1] };
-    }
-    var z = getActiveZone();
-    var match = findPresetByZone(z);
+    if (typeof state.customLon === "number" && isFinite(state.customLon)) return { lon: state.customLon, source: "tự nhập" };
+    if (state.zoneMode === "preset") { var pr = A.PRESETS[state.presetIdx]; return { lon: pr[2], source: "theo " + pr[1] }; }
+    var z = getActiveZone(), match = findPresetByZone(z);
     if (match) return { lon: match[2], source: "theo " + match[1] };
     var off = A.offsetHours(z, A.jdToMs(jd));
     return { lon: Math.round(off * 15 * 100) / 100, source: "ước tính từ " + A.fmtOff(off) };
@@ -232,8 +214,7 @@
     if (Math.abs(age - 0.5) < 0.015) {
       lit = '<circle cx="50" cy="50" r="42" fill="#f7d97e" />';
     } else if (age >= 0.015 && age <= 0.985) {
-      var phi = age * 2 * Math.PI;
-      var rx = Math.abs(Math.cos(phi)) * r;
+      var phi = age * 2 * Math.PI, rx = Math.abs(Math.cos(phi)) * r;
       var outerSweep = age <= 0.5 ? 1 : 0;
       var innerSweep = age <= 0.5 ? (age < 0.25 ? 0 : 1) : (age < 0.75 ? 0 : 1);
       var d = "M " + cx + " " + (cy - r) +
@@ -246,7 +227,7 @@
       lit + "</svg>";
   }
 
-  /* ===================== 3. Kho câu, Thông báo & Lời chào ===================== */
+  /* ===================== 3. Kho câu, Dải nhắc & Thông báo ===================== */
   function getActiveQuotePool() {
     var hiddenSet = new Set(state.userData.hidden);
     var visibleBuiltin = state.builtinQuotes.filter(function (q) { return !hiddenSet.has(q.id); });
@@ -270,17 +251,35 @@
     return { quote: A.quoteOfDay(res.pool, state.todayJd, state.quoteShift), poolSize: res.pool.length, notice: res.notice };
   }
 
-  function renderWebRemindBanner() {
-    var el = byId("web-remind-banner");
-    if (!el || !N || !state.userData) return;
-    if (isNative()) { el.hidden = true; return; }
-    var rem = N.buildReminderForTriggerDay(state.todayJd, getActiveZone(), state.userData.settings.remind);
-    if (rem && rem.lines.length) { el.textContent = "🔔 " + rem.lines.join("\n"); el.hidden = false; }
-    else el.hidden = true;
+  // Hiển thị dải CHÍNH NGÀY và dải NHẮC SẮP TỚI trên cả điện thoại lẫn máy tính
+  function renderDayBanners() {
+    if (!N || !state.userData) return;
+    var res = N.buildBannerForDay(state.todayJd, getActiveZone(), state.userData.settings.remind, state.userData.events || []);
+
+    var todayEl = byId("today-highlight-banner");
+    var greetEl = byId("greet-today-banner");
+    if (res.todayLines.length) {
+      var txt = "✨ " + res.todayLines.join("\n✨ ");
+      if (todayEl) { todayEl.textContent = txt; todayEl.hidden = false; }
+      if (greetEl) { greetEl.textContent = txt; greetEl.hidden = false; }
+    } else {
+      if (todayEl) todayEl.hidden = true;
+      if (greetEl) greetEl.hidden = true;
+    }
+
+    var upEl = byId("upcoming-remind-banner");
+    if (upEl) {
+      if (res.upcomingLines.length) {
+        upEl.textContent = "🔔 " + res.upcomingLines.join("\n🔔 ");
+        upEl.hidden = false;
+      } else {
+        upEl.hidden = true;
+      }
+    }
   }
 
   function scheduleNotifications() {
-    renderWebRemindBanner();
+    renderDayBanners();
     if (!N || !state.userData || !state.dataLoaded) return Promise.resolve();
     var poolRes = getActiveQuotePool();
     return N.rescheduleAll({ zone: getActiveZone(), userData: state.userData, pool: poolRes.pool })
@@ -299,6 +298,7 @@
 
   function renderGreeting() {
     if (!byId("view-loichao")) return;
+    renderDayBanners();
     var zone = getActiveZone(), nowMs = Date.now(), nowParts = A.partsIn(zone, nowMs);
     var info = A.dayInfo(state.todayJd, zone), age = A.moonAge(A.msToJd(nowMs));
 
@@ -347,6 +347,7 @@
     var off = A.offsetHours(zone, A.jdToMs(state.selectedJd));
     var moonJdUT = state.selectedJd === state.todayJd ? A.msToJd(Date.now()) : (info.start + info.end) / 2;
     var age = A.moonAge(moonJdUT);
+    var dayEvents = N && state.userData ? N.getEventsOnDay(state.selectedJd, zone, state.userData.events || []) : [];
 
     setText("hero-zone", getActivePlaceLabel() + " · " + A.fmtOff(off));
     setText("hero-solar", info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2]);
@@ -373,7 +374,11 @@
     var inpDate = byId("input-date"); if (inpDate) inpDate.value = formatDateInputValue(info.sd);
     setText("date-picker-label", "Chọn ngày (" + info.sd[0] + "/" + info.sd[1] + ")");
 
-    var badges = ['<span class="badge ' + (info.hoangDao ? "badge-good" : "badge-bad") + '">' + (info.hoangDao ? "Hoàng đạo" : "Hắc đạo") + "</span>"];
+    var badges = [];
+    for (var evi = 0; evi < dayEvents.length; evi++) {
+      badges.push('<span class="badge badge-event">' + esc(dayEvents[evi].event.title) + "</span>");
+    }
+    badges.push('<span class="badge ' + (info.hoangDao ? "badge-good" : "badge-bad") + '">' + (info.hoangDao ? "Hoàng đạo" : "Hắc đạo") + "</span>");
     if (info.soc) badges.push('<span class="badge badge-info">Mùng 1 (Sóc)</span>');
     if (info.vong) badges.push('<span class="badge badge-info">Rằm (Vọng)</span>');
     if (info.lucTrai) badges.push('<span class="badge badge-good">Lục trai</span>');
@@ -384,6 +389,16 @@
 
     var rows = [];
     function addRow(label, htmlVal) { rows.push('<div class="detail-row"><dt>' + esc(label) + "</dt><dd>" + htmlVal + "</dd></div>"); }
+
+    if (dayEvents.length) {
+      var evHtml = dayEvents.map(function (m) {
+        var line = "<strong>" + esc(m.event.title) + "</strong>";
+        if (m.shortMonthAdjusted) line += ' <span class="badge badge-warn">Tháng thiếu (nhắc ngày 29)</span>';
+        if (m.event.note) line += '<span class="detail-desc">' + esc(m.event.note) + "</span>";
+        return line;
+      }).join("<br>");
+      addRow("Giỗ / Sự kiện", evHtml);
+    }
 
     addRow("Ngày âm lịch", esc(A.lunarLabel(info.L, true) + " năm " + info.yearCanChi + " (" + info.yearAnimal + ")"));
     addRow("Can chi", esc("Ngày " + info.dayCanChi + " · Tháng " + info.monthCanChi + " · Năm " + info.yearCanChi));
@@ -443,7 +458,8 @@
 
   function renderMonthCalendar() {
     var grid = byId("cal-grid"); if (!grid) return;
-    var tz = A.tzFn(getActiveZone()), y = state.viewYear, m = state.viewMonth;
+    var zone = getActiveZone(), tz = A.tzFn(zone), y = state.viewYear, m = state.viewMonth;
+    var events = state.userData ? state.userData.events || [] : [];
     setText("heading-month", "Tháng " + m + " / " + y);
 
     var todaySd = A.jdToDate(state.todayJd), currBtn = byId("btn-curr-month");
@@ -457,13 +473,41 @@
 
     for (var d = 1; d <= daysInMonth; d++) {
       var jd = firstJd + d - 1, L = A.solar2lunar(d, m, y, tz), wd = (jd + 1) % 7;
+      var hasEv = N && events.length > 0 && N.getEventsOnDay(jd, zone, events).length > 0;
       var lunarShort = L.day === 1 ? "1/" + L.month + (L.leap ? "N" : "") : String(L.day);
       var cls = "cal-cell" + (jd === state.todayJd ? " is-today" : "") + (jd === state.selectedJd ? " is-selected" : "") +
-        (wd === 0 ? " is-sunday" : "") + (L.day === 1 || L.day === 15 ? " is-lunar-special" : "");
+        (wd === 0 ? " is-sunday" : "") + (L.day === 1 || L.day === 15 ? " is-lunar-special" : "") +
+        (hasEv ? " has-event" : "");
       cells.push('<button type="button" class="' + cls + '" data-jd="' + jd + '" aria-label="Ngày ' + d + "/" + m + "/" + y +
-        ", âm lịch " + esc(A.lunarLabel(L, false)) + '"><span class="cal-solar">' + d + '</span><span class="cal-lunar">' + esc(lunarShort) + "</span></button>");
+        ", âm lịch " + esc(A.lunarLabel(L, false)) + (hasEv ? ", có ngày giỗ hoặc sự kiện" : "") +
+        '"><span class="cal-solar">' + d + '</span><span class="cal-lunar">' + esc(lunarShort) + "</span></button>");
     }
     grid.innerHTML = cells.join("");
+  }
+
+  function renderUpcomingEventsCard() {
+    var listEl = byId("upcoming-events-list");
+    if (!listEl || !N || !state.userData) return;
+    var events = state.userData.events || [];
+    if (!events.length) {
+      listEl.innerHTML = '<li class="simple-item">Chưa có ngày giỗ / sự kiện nào. Bấm "+ Thêm / sửa" để lưu ngày giỗ gia đình theo lịch âm.</li>';
+      return;
+    }
+    var upcoming = N.getUpcomingEvents(state.todayJd, 45, getActiveZone(), events);
+    if (!upcoming.length) {
+      listEl.innerHTML = '<li class="simple-item">Không có ngày giỗ hay sự kiện gia đình nào trong 45 ngày tới (đã lưu ' + events.length + " ngày).</li>";
+      return;
+    }
+    listEl.innerHTML = upcoming.map(function (u) {
+      var leftTxt = u.daysLeft === 0 ? "Hôm nay" : (u.daysLeft === 1 ? "Ngày mai" : "Còn " + u.daysLeft + " ngày");
+      var lunarStr = u.event.day + "/" + A.lunarMonthName(u.event.month) + " âm" + (u.shortMonthAdjusted ? " (tháng thiếu)" : "");
+      var solarStr = u.info.thu + " " + u.info.sd[0] + "/" + u.info.sd[1] + "/" + u.info.sd[2];
+      var cls = "diff-btn" + (u.daysLeft === 0 ? " is-event-today" : "");
+      return '<li><button type="button" class="' + cls + '" data-jump-jd="' + u.jd + '">' +
+        "<strong>" + esc(leftTxt + " · " + u.event.title) + "</strong>" +
+        '<span class="diff-sub">' + esc(lunarStr + " · " + solarStr + (u.event.note ? " · " + u.event.note : "")) + "</span>" +
+        "</button></li>";
+    }).join("");
   }
 
   function renderUpcomingPhases() {
@@ -637,6 +681,26 @@
     }
   }
 
+  function renderEventsManagerList() {
+    var listEl = byId("events-list");
+    if (!listEl || !state.userData) return;
+    var sorted = (state.userData.events || []).slice().sort(function (a, b) {
+      return a.month !== b.month ? a.month - b.month : a.day - b.day;
+    });
+    if (!sorted.length) {
+      listEl.innerHTML = '<li class="simple-item">Chưa có ngày giỗ / sự kiện nào được lưu.</li>';
+      return;
+    }
+    listEl.innerHTML = sorted.map(function (ev) {
+      var delKey = "ev:" + ev.id, isConf = state.confirmDeleteKey === delKey;
+      var sub = "Ngày " + ev.day + " tháng " + A.lunarMonthName(ev.month) + " âm lịch" + (ev.note ? " · " + ev.note : "");
+      return '<li class="simple-item source-item"><div class="source-meta"><strong>' + esc(ev.title) +
+        '</strong><span class="diff-sub">' + esc(sub) + '</span></div><button type="button" class="btn-danger' +
+        (isConf ? " confirming" : "") + '" data-action="delete-event" data-id="' + esc(ev.id) + '" data-del-key="' +
+        esc(delKey) + '">' + (isConf ? "Bấm lại để xóa" : "Xóa") + "</button></li>";
+    }).join("");
+  }
+
   function renderCaiDat() {
     if (!state.userData) return;
     var set = state.userData.settings, native = isNative();
@@ -644,12 +708,16 @@
     if (webNote) webNote.hidden = native;
     if (permCard) permCard.hidden = !native || state.notifyPerm === "granted";
 
+    renderEventsManagerList();
+
     var tMorning = byId("toggle-morning-on"), mTime = byId("input-morning-time");
     if (tMorning) tMorning.checked = !!set.morning.on;
     if (mTime) { mTime.value = set.morning.time || "04:30"; mTime.disabled = !set.morning.on; }
 
-    var rTime = byId("input-remind-time"), tMung1 = byId("toggle-remind-mung1"), tRam = byId("toggle-remind-ram"), sChay = byId("select-remind-chay");
+    var rTime = byId("input-remind-time"), tEvents = byId("toggle-remind-events");
+    var tMung1 = byId("toggle-remind-mung1"), tRam = byId("toggle-remind-ram"), sChay = byId("select-remind-chay");
     if (rTime) rTime.value = set.remind.time || "20:00";
+    if (tEvents) tEvents.checked = set.remind.events !== false;
     if (tMung1) tMung1.checked = !!set.remind.mung1;
     if (tRam) tRam.checked = !!set.remind.ram;
     if (sChay) sChay.value = set.remind.chay || "off";
@@ -663,7 +731,25 @@
     var themeVal = set.theme || "auto";
     var themeRadios = document.querySelectorAll('input[name="theme-mode"]');
     for (var i = 0; i < themeRadios.length; i++) themeRadios[i].checked = themeRadios[i].value === themeVal;
+
+    var pwaBtn = byId("btn-pwa-install");
+    if (pwaBtn) pwaBtn.hidden = native || !state.deferredInstallPrompt;
+
     setText("app-version", state.appVersion);
+  }
+
+  function populateEventSelects() {
+    var dSel = byId("select-event-day"), mSel = byId("select-event-month");
+    if (dSel) {
+      var dOpts = [];
+      for (var d = 1; d <= 30; d++) dOpts.push('<option value="' + d + '">' + (d <= 10 ? "Mùng " + d : "Ngày " + d) + "</option>");
+      dSel.innerHTML = dOpts.join("");
+    }
+    if (mSel) {
+      var mOpts = [];
+      for (var m = 1; m <= 12; m++) mOpts.push('<option value="' + m + '">Tháng ' + esc(A.lunarMonthName(m)) + "</option>");
+      mSel.innerHTML = mOpts.join("");
+    }
   }
 
   function populatePresetSelect() {
@@ -683,7 +769,7 @@
     if (filtered.indexOf(state.ianaZone) >= 0) sel.value = state.ianaZone;
   }
 
-  /* ===================== 7. Điều hướng, Giới thiệu & Đồng bộ ===================== */
+  /* ===================== 7. Điều hướng, PWA & Đồng bộ ===================== */
   function setView(viewName) {
     if (!byId("view-" + viewName)) viewName = "lich";
     state.view = viewName;
@@ -711,9 +797,10 @@
   }
 
   function renderAll() {
-    renderWebRemindBanner();
+    renderDayBanners();
     renderHeroAndDetails();
     renderMonthCalendar();
+    renderUpcomingEventsCard();
     renderUpcomingPhases();
     if (state.view === "loichao") renderGreeting();
     if (state.view === "loihay") renderLoiHay();
@@ -791,20 +878,39 @@
     }
   }
 
+  function setupPWA() {
+    if (isNative()) return;
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      if (state.view === "caidat") renderCaiDat();
+    });
+    window.addEventListener("appinstalled", function () {
+      state.deferredInstallPrompt = null;
+      if (state.view === "caidat") renderCaiDat();
+      showToast("Đã cài Âm lịch ứng dụng lên máy tính.");
+    });
+  }
+
   function findQuoteById(id, isMine) {
     var list = isMine ? state.userData.quotes : state.builtinQuotes;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
 
-  function handleConfirmableDelete(delKey, onConfirmed) {
+  function handleConfirmableDelete(delKey, onConfirmed, rerenderFn) {
     if (state.confirmDeleteKey === delKey) { clearPendingDelete(); onConfirmed(); return; }
     clearPendingDelete();
     state.confirmDeleteKey = delKey;
-    renderLoiHay();
+    if (typeof rerenderFn === "function") rerenderFn();
     state.confirmDeleteTimer = setTimeout(function () {
       state.confirmDeleteKey = "";
-      if (state.view === "loihay") renderLoiHay();
+      if (typeof rerenderFn === "function") rerenderFn();
     }, 5000);
   }
 
@@ -865,7 +971,27 @@
       var btn = e.target.closest(".cal-cell"); if (!btn) return;
       var jd = parseInt(btn.getAttribute("data-jd"), 10); if (isFinite(jd)) selectDay(jd, false);
     });
+    on("btn-manage-events", "click", function () {
+      setView("caidat");
+      var sec = byId("events-section");
+      if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: "smooth" });
+    });
+    on("upcoming-events-list", "click", function (e) {
+      var btn = e.target.closest(".diff-btn"); if (!btn) return;
+      var jd = parseInt(btn.getAttribute("data-jump-jd"), 10); if (isFinite(jd)) selectDay(jd, true);
+    });
 
+    // Phím tắt máy tính: mũi tên trái/phải đổi ngày, phím T về hôm nay
+    document.addEventListener("keydown", function (e) {
+      if (state.view !== "lich" || e.altKey || e.ctrlKey || e.metaKey) return;
+      var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); selectDay(state.selectedJd - 1, true); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); selectDay(state.selectedJd + 1, true); }
+      else if (e.key === "t" || e.key === "T") { e.preventDefault(); selectDay(state.todayJd, true); }
+    });
+
+    // Màn Lời hay
     on("toggle-only-mine", "change", function () {
       state.userData.onlyMine = this.checked; state.quoteShift = 0;
       S.saveUserData(state.userData).then(function () { renderLoiHay(); scheduleNotifications(); });
@@ -933,7 +1059,7 @@
         state.userData.quotes = state.userData.quotes.filter(function (q) { return q.source !== src; });
         var removed = before - state.userData.quotes.length;
         S.saveUserData(state.userData).then(function () { renderLoiHay(); scheduleNotifications(); showToast("Đã xóa " + removed + " câu thuộc \"" + src + "\"."); });
-      });
+      }, function () { if (state.view === "loihay") renderLoiHay(); });
     });
 
     on("btn-backup", "click", function () {
@@ -951,10 +1077,11 @@
         state.userData = res.data;
         return S.saveUserData(state.userData).then(function () {
           var parts = ["Đã thêm " + res.added + " câu mới"];
+          if (res.eventsAdded) parts.push("thêm " + res.eventsAdded + " ngày giỗ");
           if (res.duplicates) parts.push("bỏ qua " + res.duplicates + " câu trùng");
           if (res.hiddenAdded) parts.push("cập nhật " + res.hiddenAdded + " câu ẩn");
           setBanner("backup-msg", "Khôi phục xong: " + parts.join(", ") + ".", "ok");
-          state.quotePage = 1; renderLoiHay(); scheduleNotifications(); showToast("Đã khôi phục kho câu.");
+          state.quotePage = 1; renderAll(); scheduleNotifications(); showToast("Đã khôi phục dữ liệu.");
         });
       }).catch(function () { setBanner("backup-msg", "Không đọc được file sao lưu đã chọn.", "error"); })
         .then(function () { input.value = ""; });
@@ -984,10 +1111,11 @@
         handleConfirmableDelete(btn.getAttribute("data-del-key"), function () {
           state.userData.quotes = state.userData.quotes.filter(function (item) { return item.id !== id; });
           S.saveUserData(state.userData).then(function () { renderLoiHay(); scheduleNotifications(); showToast("Đã xóa 1 câu của bạn."); });
-        });
+        }, function () { if (state.view === "loihay") renderLoiHay(); });
       }
     });
 
+    // Màn Nơi xem
     var radios = document.querySelectorAll('input[name="zone-mode"]');
     for (var r = 0; r < radios.length; r++) {
       radios[r].addEventListener("change", function () {
@@ -1016,8 +1144,50 @@
       var jd = parseInt(btn.getAttribute("data-jump-jd"), 10); if (isFinite(jd)) { selectDay(jd, true); setView("lich"); }
     });
 
+    // Màn Cài đặt: Ngày giỗ chạp & sự kiện gia đình
+    on("form-add-event", "submit", function (e) {
+      e.preventDefault();
+      var titleEl = byId("input-event-title"), dayEl = byId("select-event-day");
+      var monthEl = byId("select-event-month"), noteEl = byId("input-event-note"), msgEl = byId("add-event-msg");
+      if (!titleEl || !dayEl || !monthEl) return;
+      var title = titleEl.value.trim();
+      var day = parseInt(dayEl.value, 10), month = parseInt(monthEl.value, 10);
+      var note = noteEl ? noteEl.value.trim() : "";
+      if (!title || !isFinite(day) || !isFinite(month)) return;
+
+      var events = state.userData.events || (state.userData.events = []);
+      var dup = events.some(function (ev) { return ev.title.toLowerCase() === title.toLowerCase() && ev.day === day && ev.month === month; });
+      if (dup) {
+        if (msgEl) { msgEl.textContent = "Ngày giỗ / sự kiện này đã có trong danh sách."; msgEl.hidden = false; }
+        return;
+      }
+
+      events.push({ id: "e-" + Date.now(), title: title, day: day, month: month, note: note, createdAt: Date.now() });
+      S.saveUserData(state.userData).then(function () {
+        titleEl.value = ""; if (noteEl) noteEl.value = "";
+        if (msgEl) { msgEl.textContent = "Đã lưu \"" + title + "\" (ngày " + day + "/" + A.lunarMonthName(month) + " âm lịch)."; msgEl.hidden = false; }
+        renderAll();
+        scheduleNotifications();
+        showToast("Đã thêm ngày giỗ / sự kiện.");
+      });
+    });
+
+    on("events-list", "click", function (e) {
+      var btn = e.target.closest('[data-action="delete-event"]'); if (!btn) return;
+      var id = btn.getAttribute("data-id");
+      handleConfirmableDelete(btn.getAttribute("data-del-key"), function () {
+        state.userData.events = (state.userData.events || []).filter(function (ev) { return ev.id !== id; });
+        S.saveUserData(state.userData).then(function () {
+          renderAll();
+          scheduleNotifications();
+          showToast("Đã xóa ngày giỗ / sự kiện.");
+        });
+      }, function () { if (state.view === "caidat") renderEventsManagerList(); });
+    });
+
+    // Màn Cài đặt: Thông báo, Giao diện, Cài PWA
     function saveNotifySettings() {
-      S.saveUserData(state.userData).then(function () { renderCaiDat(); scheduleNotifications(); });
+      S.saveUserData(state.userData).then(function () { renderAll(); scheduleNotifications(); });
     }
     on("btn-open-notify-settings", "click", function () {
       if (!N) return;
@@ -1032,11 +1202,11 @@
     on("toggle-morning-on", "change", function () { state.userData.settings.morning.on = this.checked; saveNotifySettings(); });
     on("input-morning-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.morning.time = this.value; saveNotifySettings(); } });
     on("input-remind-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.remind.time = this.value; saveNotifySettings(); } });
+    on("toggle-remind-events", "change", function () { state.userData.settings.remind.events = this.checked; saveNotifySettings(); });
     on("toggle-remind-mung1", "change", function () { state.userData.settings.remind.mung1 = this.checked; saveNotifySettings(); });
     on("toggle-remind-ram", "change", function () { state.userData.settings.remind.ram = this.checked; saveNotifySettings(); });
     on("select-remind-chay", "change", function () { state.userData.settings.remind.chay = this.value; saveNotifySettings(); });
 
-    // Giao diện sáng / tối / theo máy
     var themeRadios = document.querySelectorAll('input[name="theme-mode"]');
     for (var t = 0; t < themeRadios.length; t++) {
       themeRadios[t].addEventListener("change", function () {
@@ -1046,6 +1216,16 @@
         S.saveUserData(state.userData);
       });
     }
+
+    on("btn-pwa-install", "click", function () {
+      var p = state.deferredInstallPrompt;
+      if (!p) return;
+      p.prompt();
+      p.userChoice.then(function () {
+        state.deferredInstallPrompt = null;
+        renderCaiDat();
+      }).catch(function () {});
+    });
 
     setInterval(function () { refreshClockAndZone(false, false); }, 60000);
     document.addEventListener("visibilitychange", function () {
@@ -1080,6 +1260,8 @@
 
       N.init(handleNotifyAction);
       loadNativeVersion();
+      setupPWA();
+      populateEventSelects();
       populatePresetSelect();
       populateIanaSelect("");
       setupNetwork();
