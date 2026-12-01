@@ -33,7 +33,7 @@
         lon: null,
         solar: false,
         morning: { on: true, time: "04:30" },
-        remind: { time: "20:00", mung1: true, ram: true, chay: "off", events: true },
+        remind: { time: "20:00", mung1: true, ram: true, chay: "off", events: true, holidays: true, buddhist: true, temples: true },
         theme: "auto"
       }
     };
@@ -118,6 +118,9 @@
         base.settings.remind.chay = s.remind.chay;
       }
       base.settings.remind.events = s.remind.events !== false;
+      base.settings.remind.holidays = s.remind.holidays !== false;
+      base.settings.remind.buddhist = s.remind.buddhist !== false;
+      base.settings.remind.temples = s.remind.temples !== false;
     }
 
     if (s.theme === "auto" || s.theme === "light" || s.theme === "dark") {
