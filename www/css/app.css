@@ -691,3 +691,34 @@ button, input, select, textarea { font: inherit; color: inherit; }
     padding-right: calc(50% - 340px);
   }
 }
+/* ===== Nhãn & chấm đánh dấu ngày lễ, ngày vía, hội chùa ===== */
+.badge-buddhist { background: #f3e8ff; color: #6b21a8; }
+.badge-holiday { background: #fee2e2; color: #991b1b; }
+.badge-temple { background: #e0f2fe; color: #075985; }
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .badge-buddhist,
+  html[data-theme="auto"] .badge-buddhist { background: #3b1d5e; color: #e9d5ff; }
+  html:not([data-theme]) .badge-holiday,
+  html[data-theme="auto"] .badge-holiday { background: #451a1a; color: #fecaca; }
+  html:not([data-theme]) .badge-temple,
+  html[data-theme="auto"] .badge-temple { background: #10324a; color: #bae6fd; }
+}
+
+html[data-theme="dark"] .badge-buddhist { background: #3b1d5e; color: #e9d5ff; }
+html[data-theme="dark"] .badge-holiday { background: #451a1a; color: #fecaca; }
+html[data-theme="dark"] .badge-temple { background: #10324a; color: #bae6fd; }
+
+.cal-cell.has-festival::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cal-cell.is-selected.has-festival::before {
+  background: var(--moon-gold);
+}
