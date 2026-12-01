@@ -1,6 +1,6 @@
 "use strict";
 
-var CACHE_NAME = "amlich-pwa-v3";
+var CACHE_NAME = "amlich-pwa-v4";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ var CORE_ASSETS = [
   "./js/storage.js",
   "./js/import.js",
   "./js/notify.js",
+  "./js/ics-export.js",
   "./js/app.js",
   "./data/quotes.json",
   "./icons/icon-192.png",
