@@ -1,0 +1,46 @@
+name: Dong goi ban may tinh Windows (.exe)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'www/**'
+      - 'assets/**'
+      - 'desktop/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Tai ma nguon
+        uses: actions/checkout@v4
+
+      - name: Cai Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Chuan bi thu muc www va bieu tuong
+        shell: pwsh
+        run: |
+          if (Test-Path desktop/www) { Remove-Item -Recurse -Force desktop/www }
+          Copy-Item -Recurse -Force www desktop/www
+          Copy-Item -Force assets/icon-only.png desktop/icon.png
+
+      - name: Cai dat Electron
+        working-directory: desktop
+        run: npm install
+
+      - name: Dong goi file cai dat Windows (.exe)
+        working-directory: desktop
+        run: npm run build:win
+
+      - name: Tai len file cai dat Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: am-lich-ung-dung-windows-setup
+          path: desktop/dist/*.exe
+          if-no-files-found: error
