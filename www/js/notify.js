@@ -120,7 +120,16 @@
     pushList(sp.temples, remindCfg.temples !== false);
     return out;
   }
-
+  function getTietKhiRemind(jd, zone, remindCfg) {
+  var TK = root.AmLichTietKhi;
+  if (!TK || !remindCfg) return null;
+  var mode = remindCfg.tietkhi || "major";
+  if (mode === "off") return null;
+  var term = TK.getTermOnJd(jd, zone);
+  if (!term) return null;
+  if (mode === "major" && !term.major) return null;
+  return term;
+}
   function describeStandardDay(info, remindCfg, includeSolar) {
     var A = root.AmLich;
     if (!remindCfg) return null;
@@ -171,7 +180,10 @@
     for (i = 0; i < festItems.length; i++) {
       lines.push("Hôm nay là " + formatFestivalLabel(festItems[i], info, false));
     }
-
+    var tkToday = getTietKhiRemind(jd, zone, remindCfg);
+    if (tkToday && !(tkToday.id === 6 && remindCfg.holidays !== false)) {
+      lines.push("Hôm nay giao tiết " + tkToday.name + " lúc " + tkToday.timeText);
+    }
     var stdDesc = describeStandardDay(info, remindCfg, false);
     if (stdDesc) {
       lines.push("Hôm nay là " + stdDesc);
@@ -194,7 +206,8 @@
     var eventsOn = remindCfg.events !== false && Array.isArray(events) && events.length > 0;
     var stdOn = !!(remindCfg.mung1 || remindCfg.ram || (remindCfg.chay && remindCfg.chay !== "off"));
     var festOn = !!(root.AmLichFestivals && (remindCfg.holidays !== false || remindCfg.buddhist !== false || remindCfg.temples !== false));
-    if (!eventsOn && !stdOn && !festOn) return null;
+    var tkOn = !!(root.AmLichTietKhi && (remindCfg.tietkhi || "major") !== "off");
+    if (!eventsOn && !stdOn && !festOn && !tkOn) return null;
 
     var offsets = [1, 2, 4, 7];
     for (var o = 0; o < offsets.length; o++) {
@@ -219,7 +232,13 @@
           if (firstTargetJd === null) firstTargetJd = targetJd;
         }
       }
-
+      if (tkOn && diff === 1) {
+        var tkNext = getTietKhiRemind(targetJd, zone, remindCfg);
+        if (tkNext) {
+          lines.push("Ngày mai giao tiết " + tkNext.name + " lúc " + tkNext.timeText + " (" + info.thu + " " + info.sd[0] + "/" + info.sd[1] + ")");
+        if (firstTargetJd === null) firstTargetJd = targetJd;
+        }
+      }
       if (stdOn && (diff === 1 || diff === 2)) {
         var stdDesc = describeStandardDay(info, remindCfg, true);
         if (stdDesc) {
