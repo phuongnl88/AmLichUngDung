@@ -1278,6 +1278,23 @@ function renderTietKhiTable(year, zone) {
     on("input-morning-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.morning.time = this.value; saveNotifySettings(); } });
     on("input-remind-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.remind.time = this.value; saveNotifySettings(); } });
     on("toggle-remind-events", "change", function () { state.userData.settings.remind.events = this.checked; saveNotifySettings(); });
+    function runIcsExport(mode) {
+    var statusEl = byId("ics-export-status");
+    if (!window.AmLichIcs) return;
+    var events = state.userData && Array.isArray(state.userData.events) ? state.userData.events : [];
+    window.AmLichIcs.exportEventsIcs({
+      events: events,
+      zone: getActiveZone(),
+      years: 5,
+      mode: mode
+    }).then(function (res) {
+      if (!res || !res.message) return;
+      if (statusEl) statusEl.textContent = res.message;
+      else alert(res.message);
+    });
+  }
+  on("btn-export-ics", "click", function () { runIcsExport("download"); });
+  on("btn-share-ics", "click", function () { runIcsExport("share"); });
     on("toggle-remind-holidays", "change", function () { state.userData.settings.remind.holidays = this.checked; saveNotifySettings(); });
     on("toggle-remind-buddhist", "change", function () { state.userData.settings.remind.buddhist = this.checked; saveNotifySettings(); });
     on("toggle-remind-temples", "change", function () { state.userData.settings.remind.temples = this.checked; saveNotifySettings(); });
