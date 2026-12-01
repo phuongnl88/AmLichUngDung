@@ -1,6 +1,6 @@
 "use strict";
 
-var CACHE_NAME = "amlich-pwa-v2";
+var CACHE_NAME = "amlich-pwa-v3";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ var CORE_ASSETS = [
   "./css/fonts.css",
   "./css/app.css",
   "./js/lunar-core.js",
+  "./js/tietkhi.js",
   "./js/festivals.js",
   "./js/jszip.min.js",
   "./js/storage.js",
