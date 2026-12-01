@@ -448,13 +448,13 @@ function renderTietKhiTable(year, zone) {
       addRow("Giỗ / Sự kiện", evHtml);
     }
     
-    if (spDays.buddhist.length) {
-      if (termDay) {
+    if (termDay) {
       addRow("Giao tiết khí", "<strong>" + esc(termDay.name) + "</strong> lúc <strong>" + esc(termDay.timeText) + "</strong>" + (termDay.major ? ' <span class="badge badge-tietkhi">Tiết lớn</span>' : ""));
-      }
-      renderTietKhiTable(info.sd[2], zone);
+    }
+    renderTietKhiTable(info.sd[2], zone);
+    if (spDays.buddhist.length) {
       addRow("Phật giáo / Ngày vía", spDays.buddhist.map(function (b) {
-      return "<strong>" + esc(b.title) + "</strong>" + (b.shortMonthAdjusted ? ' <span class="badge badge-warn">Tháng thiếu</span>' : "");
+        return "<strong>" + esc(b.title) + "</strong>" + (b.shortMonthAdjusted ? ' <span class="badge badge-warn">Tháng thiếu</span>' : "");
       }).join("<br>"));
     }
     if (spDays.holidays.length) {
