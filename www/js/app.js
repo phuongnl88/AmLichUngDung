@@ -6,6 +6,34 @@
   var I = window.AmLichImport;
   var N = window.AmLichNotify;
   var F = window.AmLichFestivals;
+  var TK = window.AmLichTietKhi;
+
+function renderTietKhiTable(year, zone) {
+  var listEl = byId("tietkhi-list"), yrEl = byId("tietkhi-year-label");
+  if (!listEl || !TK) return;
+  if (yrEl) yrEl.textContent = String(year);
+  var terms = TK.getYearTerms(year, zone);
+  var html = [];
+  for (var i = 0; i < terms.length; i++) {
+    var t = terms[i];
+    var infoT = A.dayInfo(t.jd, zone);
+    var cls = "tietkhi-item" + (t.major ? " is-major" : "") + (t.jd === state.selectedJd ? " is-active" : "");
+    html.push(
+      '<button type="button" class="' + cls + '" data-tk-jd="' + t.jd + '">' +
+        '<div class="tietkhi-item-title">' + esc(t.name) + (t.major ? " ★" : "") + '</div>' +
+        '<div class="tietkhi-item-sub">' + t.sd[0] + '/' + t.sd[1] + ' · ' + esc(t.timeText) + ' (' + esc(A.lunarLabel(infoT.L, false)) + ')</div>' +
+      '</button>'
+    );
+  }
+  listEl.innerHTML = html.join("");
+  var btns = listEl.querySelectorAll("[data-tk-jd]");
+  for (var j = 0; j < btns.length; j++) {
+    btns[j].addEventListener("click", function () {
+      var targetJd = parseInt(this.getAttribute("data-tk-jd"), 10);
+      if (!isNaN(targetJd)) handleNotifyAction({ screen: "lich", jd: targetJd });
+    });
+  }
+}
   var LACVIET_URL = "https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
   var ONBOARD_KEY = "amlich_onboarded_v1";
@@ -363,6 +391,7 @@
     var age = A.moonAge(moonJdUT);
     var dayEvents = N && state.userData ? N.getEventsOnDay(state.selectedJd, zone, state.userData.events || []) : [];
     var spDays = F ? F.getSpecialDaysOnJd(state.selectedJd, zone) : { holidays: [], buddhist: [], temples: [] };
+    var termDay = TK ? TK.getTermOnJd(state.selectedJd, zone) : null;
 
     setText("hero-zone", getActivePlaceLabel() + " · " + A.fmtOff(off));
     setText("hero-solar", info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2]);
@@ -393,6 +422,7 @@
     for (var evi = 0; evi < dayEvents.length; evi++) {
       badges.push('<span class="badge badge-event">' + esc(dayEvents[evi].event.title) + "</span>");
     }
+    if (termDay) badges.push('<span class="badge badge-tietkhi">Tiết ' + esc(termDay.name) + ' · ' + esc(termDay.timeText) + '</span>');
     if (spDays.buddhist.length) badges.push('<span class="badge badge-buddhist">Ngày vía / Phật giáo</span>');
     if (spDays.holidays.length) badges.push('<span class="badge badge-holiday">Ngày lễ VN</span>');
     if (spDays.temples.length) badges.push('<span class="badge badge-temple">Hội chùa</span>');
@@ -417,7 +447,12 @@
       }).join("<br>");
       addRow("Giỗ / Sự kiện", evHtml);
     }
+    
     if (spDays.buddhist.length) {
+      if (termDay) {
+      addRow("Giao tiết khí", "<strong>" + esc(termDay.name) + "</strong> lúc <strong>" + esc(termDay.timeText) + "</strong>" + (termDay.major ? ' <span class="badge badge-tietkhi">Tiết lớn</span>' : ""));
+      }
+      renderTietKhiTable(info.sd[2], zone);
       addRow("Phật giáo / Ngày vía", spDays.buddhist.map(function (b) {
       return "<strong>" + esc(b.title) + "</strong>" + (b.shortMonthAdjusted ? ' <span class="badge badge-warn">Tháng thiếu</span>' : "");
       }).join("<br>"));
@@ -756,6 +791,8 @@
     if (tHolidays) tHolidays.checked = set.remind.holidays !== false;
     if (tBuddhist) tBuddhist.checked = set.remind.buddhist !== false;
     if (tTemples) tTemples.checked = set.remind.temples !== false;
+    var sTietKhi = byId("select-remind-tietkhi");
+    if (sTietKhi) sTietKhi.value = set.remind.tietkhi || "major";
     if (tMung1) tMung1.checked = !!set.remind.mung1;
     if (tRam) tRam.checked = !!set.remind.ram;
     if (sChay) sChay.value = set.remind.chay || "off";
@@ -1244,6 +1281,7 @@
     on("toggle-remind-holidays", "change", function () { state.userData.settings.remind.holidays = this.checked; saveNotifySettings(); });
     on("toggle-remind-buddhist", "change", function () { state.userData.settings.remind.buddhist = this.checked; saveNotifySettings(); });
     on("toggle-remind-temples", "change", function () { state.userData.settings.remind.temples = this.checked; saveNotifySettings(); });
+    on("select-remind-tietkhi", "change", function () { state.userData.settings.remind.tietkhi = this.value; saveNotifySettings(); });
     on("toggle-remind-mung1", "change", function () { state.userData.settings.remind.mung1 = this.checked; saveNotifySettings(); });
     on("toggle-remind-ram", "change", function () { state.userData.settings.remind.ram = this.checked; saveNotifySettings(); });
     on("select-remind-chay", "change", function () { state.userData.settings.remind.chay = this.value; saveNotifySettings(); });
