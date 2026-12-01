@@ -5,6 +5,7 @@
   var S = window.AmLichStorage;
   var I = window.AmLichImport;
   var N = window.AmLichNotify;
+  var F = window.AmLichFestivals;
   var LACVIET_URL = "https://congcu.dialylacviet.com/apps/xem-ngay-tot-xau.php";
   var LAST_GREET_KEY = "amlich_last_greeting_jd";
   var ONBOARD_KEY = "amlich_onboarded_v1";
@@ -279,15 +280,28 @@
   }
 
   function scheduleNotifications() {
-    renderDayBanners();
-    if (!N || !state.userData || !state.dataLoaded) return Promise.resolve();
-    var poolRes = getActiveQuotePool();
-    return N.rescheduleAll({ zone: getActiveZone(), userData: state.userData, pool: poolRes.pool })
-      .then(function (out) {
-        if (out) { state.notifyPerm = out.permission; state.notifyScheduledCount = out.scheduled; }
-        if (state.view === "caidat") renderCaiDat();
-      }).catch(function () {});
+  renderDayBanners();
+  if (!N || !state.userData || !state.dataLoaded) return Promise.resolve();
+  var poolRes = getActiveQuotePool();
+  var opts = { zone: getActiveZone(), userData: state.userData, pool: poolRes.pool };
+  if (window.AmLichDesktop && typeof window.AmLichDesktop.syncSchedule === "function" && typeof N.buildScheduledList === "function") {
+    var desktopList = N.buildScheduledList(opts).map(function (item) {
+      return {
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        atMs: item.schedule && item.schedule.at ? item.schedule.at.getTime() : 0,
+        extra: item.extra || null
+      };
+    });
+    window.AmLichDesktop.syncSchedule(desktopList);
   }
+  return N.rescheduleAll(opts)
+    .then(function (out) {
+      if (out) { state.notifyPerm = out.permission; state.notifyScheduledCount = out.scheduled; }
+      if (state.view === "caidat") renderCaiDat();
+    }).catch(function () {});
+}
 
   function handleNotifyAction(extra) {
     state.openedFromNotify = true;
@@ -348,6 +362,7 @@
     var moonJdUT = state.selectedJd === state.todayJd ? A.msToJd(Date.now()) : (info.start + info.end) / 2;
     var age = A.moonAge(moonJdUT);
     var dayEvents = N && state.userData ? N.getEventsOnDay(state.selectedJd, zone, state.userData.events || []) : [];
+    var spDays = F ? F.getSpecialDaysOnJd(state.selectedJd, zone) : { holidays: [], buddhist: [], temples: [] };
 
     setText("hero-zone", getActivePlaceLabel() + " · " + A.fmtOff(off));
     setText("hero-solar", info.thu + ", " + info.sd[0] + "/" + info.sd[1] + "/" + info.sd[2]);
@@ -378,6 +393,9 @@
     for (var evi = 0; evi < dayEvents.length; evi++) {
       badges.push('<span class="badge badge-event">' + esc(dayEvents[evi].event.title) + "</span>");
     }
+    if (spDays.buddhist.length) badges.push('<span class="badge badge-buddhist">Ngày vía / Phật giáo</span>');
+    if (spDays.holidays.length) badges.push('<span class="badge badge-holiday">Ngày lễ VN</span>');
+    if (spDays.temples.length) badges.push('<span class="badge badge-temple">Hội chùa</span>');
     badges.push('<span class="badge ' + (info.hoangDao ? "badge-good" : "badge-bad") + '">' + (info.hoangDao ? "Hoàng đạo" : "Hắc đạo") + "</span>");
     if (info.soc) badges.push('<span class="badge badge-info">Mùng 1 (Sóc)</span>');
     if (info.vong) badges.push('<span class="badge badge-info">Rằm (Vọng)</span>');
@@ -399,7 +417,21 @@
       }).join("<br>");
       addRow("Giỗ / Sự kiện", evHtml);
     }
-
+    if (spDays.buddhist.length) {
+      addRow("Phật giáo / Ngày vía", spDays.buddhist.map(function (b) {
+      return "<strong>" + esc(b.title) + "</strong>" + (b.shortMonthAdjusted ? ' <span class="badge badge-warn">Tháng thiếu</span>' : "");
+      }).join("<br>"));
+    }
+    if (spDays.holidays.length) {
+      addRow("Ngày lễ / Kỷ niệm", spDays.holidays.map(function (h) {
+      return "<strong>" + esc(h.title) + "</strong>" + (h.shortMonthAdjusted ? ' <span class="badge badge-warn">Tháng thiếu</span>' : "");
+      }).join("<br>"));
+    }
+    if (spDays.temples.length) {
+      addRow("Hội chùa lớn", spDays.temples.map(function (t) {
+      return "<strong>" + esc(t.title) + "</strong>";
+      }).join("<br>"));
+    }
     addRow("Ngày âm lịch", esc(A.lunarLabel(info.L, true) + " năm " + info.yearCanChi + " (" + info.yearAnimal + ")"));
     addRow("Can chi", esc("Ngày " + info.dayCanChi + " · Tháng " + info.monthCanChi + " · Năm " + info.yearCanChi));
     addRow("Nạp âm", esc(info.napAm));
@@ -474,10 +506,12 @@
     for (var d = 1; d <= daysInMonth; d++) {
       var jd = firstJd + d - 1, L = A.solar2lunar(d, m, y, tz), wd = (jd + 1) % 7;
       var hasEv = N && events.length > 0 && N.getEventsOnDay(jd, zone, events).length > 0;
+      var spM = F ? F.getSpecialDaysOnJd(jd, zone) : null;
+      var hasFest = !!(spM && (spM.holidays.length || spM.buddhist.length || spM.temples.length));
       var lunarShort = L.day === 1 ? "1/" + L.month + (L.leap ? "N" : "") : String(L.day);
       var cls = "cal-cell" + (jd === state.todayJd ? " is-today" : "") + (jd === state.selectedJd ? " is-selected" : "") +
         (wd === 0 ? " is-sunday" : "") + (L.day === 1 || L.day === 15 ? " is-lunar-special" : "") +
-        (hasEv ? " has-event" : "");
+        (hasEv ? " has-event" : "") + (hasFest ? " has-festival" : "");
       cells.push('<button type="button" class="' + cls + '" data-jd="' + jd + '" aria-label="Ngày ' + d + "/" + m + "/" + y +
         ", âm lịch " + esc(A.lunarLabel(L, false)) + (hasEv ? ", có ngày giỗ hoặc sự kiện" : "") +
         '"><span class="cal-solar">' + d + '</span><span class="cal-lunar">' + esc(lunarShort) + "</span></button>");
@@ -718,6 +752,10 @@
     var tMung1 = byId("toggle-remind-mung1"), tRam = byId("toggle-remind-ram"), sChay = byId("select-remind-chay");
     if (rTime) rTime.value = set.remind.time || "20:00";
     if (tEvents) tEvents.checked = set.remind.events !== false;
+    var tHolidays = byId("toggle-remind-holidays"), tBuddhist = byId("toggle-remind-buddhist"), tTemples = byId("toggle-remind-temples");
+    if (tHolidays) tHolidays.checked = set.remind.holidays !== false;
+    if (tBuddhist) tBuddhist.checked = set.remind.buddhist !== false;
+    if (tTemples) tTemples.checked = set.remind.temples !== false;
     if (tMung1) tMung1.checked = !!set.remind.mung1;
     if (tRam) tRam.checked = !!set.remind.ram;
     if (sChay) sChay.value = set.remind.chay || "off";
@@ -1203,6 +1241,9 @@
     on("input-morning-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.morning.time = this.value; saveNotifySettings(); } });
     on("input-remind-time", "change", function () { if (/^\d{2}:\d{2}$/.test(this.value)) { state.userData.settings.remind.time = this.value; saveNotifySettings(); } });
     on("toggle-remind-events", "change", function () { state.userData.settings.remind.events = this.checked; saveNotifySettings(); });
+    on("toggle-remind-holidays", "change", function () { state.userData.settings.remind.holidays = this.checked; saveNotifySettings(); });
+    on("toggle-remind-buddhist", "change", function () { state.userData.settings.remind.buddhist = this.checked; saveNotifySettings(); });
+    on("toggle-remind-temples", "change", function () { state.userData.settings.remind.temples = this.checked; saveNotifySettings(); });
     on("toggle-remind-mung1", "change", function () { state.userData.settings.remind.mung1 = this.checked; saveNotifySettings(); });
     on("toggle-remind-ram", "change", function () { state.userData.settings.remind.ram = this.checked; saveNotifySettings(); });
     on("select-remind-chay", "change", function () { state.userData.settings.remind.chay = this.value; saveNotifySettings(); });
@@ -1259,6 +1300,9 @@
       state.userData = S.defaultUserData();
 
       N.init(handleNotifyAction);
+      if (window.AmLichDesktop && typeof window.AmLichDesktop.onNavigate === "function") {
+        window.AmLichDesktop.onNavigate(function (extra) { handleNotifyAction(extra); });
+      }
       loadNativeVersion();
       setupPWA();
       populateEventSelects();
