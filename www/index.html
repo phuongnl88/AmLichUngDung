@@ -452,7 +452,29 @@
             </span>
             <input type="checkbox" id="toggle-remind-events" class="switch-input">
           </label>
+          <label class="switch-row" for="toggle-remind-holidays">
+         <span class="switch-text">
+           <strong>Nhắc ngày lễ & kỷ niệm Việt Nam, Anh hùng Dân tộc</strong>
+           <small>Nhắc trước 2 ngày và báo chính ngày (mặc định bật).</small>
+         </span>
+         <input type="checkbox" id="toggle-remind-holidays" class="switch-input">
+       </label>
 
+       <label class="switch-row" for="toggle-remind-buddhist">
+         <span class="switch-text">
+           <strong>Nhắc ngày vía Phật, Bồ Tát, Tổ sư & Tuần lễ Vesak</strong>
+           <small>Nhắc trước 2 ngày và báo chính ngày (mặc định bật).</small>
+         </span>
+         <input type="checkbox" id="toggle-remind-buddhist" class="switch-input">
+       </label>
+
+       <label class="switch-row" for="toggle-remind-temples">
+         <span class="switch-text">
+           <strong>Nhắc các ngày hội chùa lớn</strong>
+           <small>Nhắc trước 2 ngày và báo chính ngày (mặc định bật).</small>
+         </span>
+         <input type="checkbox" id="toggle-remind-temples" class="switch-input">
+       </label>
           <label class="switch-row" for="toggle-remind-mung1">
             <span class="switch-text">
               <strong>Nhắc Mùng 1</strong>
@@ -555,6 +577,7 @@
   </div>
 
   <script src="js/lunar-core.js"></script>
+  <script src="js/festivals.js"></script>
   <script src="js/jszip.min.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/import.js"></script>
